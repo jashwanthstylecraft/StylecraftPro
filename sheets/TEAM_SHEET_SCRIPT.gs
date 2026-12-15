@@ -286,18 +286,28 @@ function verifyGoogleToken(credential) {
   try {
     res = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(token), { method: 'get', muteHttpExceptions: true });
   } catch (err) {
-    return bad;
+    // Most often: the script was never allowed to contact other services. Run authorizeGoogleCheck once in the editor.
+    return { error: 'Google check blocked: in Apps Script run authorizeGoogleCheck once and allow access, then deploy a new version.' };
   }
-  if (res.getResponseCode() !== 200) return bad;
+  if (res.getResponseCode() !== 200) return { error: 'Google rejected the sign-in (code ' + res.getResponseCode() + '). Please try again.' };
   let info;
   try { info = JSON.parse(res.getContentText()); } catch (err) { return bad; }
-  if (!info || info.aud !== GOOGLE_CLIENT_ID) return bad;
+  if (!info || info.aud !== GOOGLE_CLIENT_ID) return { error: 'This sign-in was made for a different app (Client ID mismatch).' };
   if (info.iss !== 'accounts.google.com' && info.iss !== 'https://accounts.google.com') return bad;
-  if (!(info.email_verified === true || info.email_verified === 'true')) return bad;
-  if (!(Number(info.exp) * 1000 > Date.now())) return bad;
+  if (!(info.email_verified === true || info.email_verified === 'true')) return { error: 'This Google email is not verified.' };
+  if (!(Number(info.exp) * 1000 > Date.now())) return { error: 'The Google sign-in expired. Please try again.' };
   const email = String(info.email || '').trim().toLowerCase();
   if (!email) return bad;
   return { email: email };
+}
+
+/**
+ * Run this ONCE from the Apps Script editor (select it in the function list, click Run, then Review permissions > Allow).
+ * It lets the script contact Google to check Google sign-ins. After allowing, deploy a new version.
+ */
+function authorizeGoogleCheck() {
+  const res = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=test', { method: 'get', muteHttpExceptions: true });
+  Logger.log('Google answered with code ' + res.getResponseCode() + ' (400 is expected for a test token). Permission is OK.');
 }
 
 function googleLogin(credential) {

@@ -42,6 +42,9 @@ export const SPANISH_EXTRA: Record<string, string> = {
   'This Google account is not set up as a rep. Ask your manager to add your email in the Users tab.':
     'Esta cuenta de Google no está registrada como representante. Pide a tu gerente que agregue tu correo en la pestaña Users.',
   'Google sign-in could not be verified. Please try again.': 'No se pudo verificar el inicio de sesión con Google. Inténtalo de nuevo.',
+  'This Google email is not verified.': 'Este correo de Google no está verificado.',
+  'The Google sign-in expired. Please try again.': 'El inicio de sesión con Google expiró. Inténtalo de nuevo.',
+  'This sign-in was made for a different app (Client ID mismatch).': 'Este inicio de sesión se hizo para otra app (el ID de cliente no coincide).',
   'Google sign-in failed. Please try again.': 'Falló el inicio de sesión con Google. Inténtalo de nuevo.',
   'Not signed in': 'No has iniciado sesión',
 }
