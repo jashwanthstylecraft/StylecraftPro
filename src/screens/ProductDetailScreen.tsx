@@ -3,6 +3,7 @@ import { CompatibleAccessoriesRow } from './AccessoriesScreen'
 import { Product, categoryLabel, hasMotor, isStylecraft } from '../data/product'
 import { Accessory, AccessoryRepository, accessoryIsOwnBrand, accessoryIsStylecraft, accessoryTypeLabel, useAccessories } from '../data/accessory'
 import { Combo, Family } from '../data/combo'
+import { useProducts } from '../data/repository'
 import { AppPrefs, usePref } from '../data/prefs'
 import { MeasurementStore, useMeasurements } from '../data/measurements'
 import { checkClaim, claimIsRange, claimText, measuredRows, specRows, speedClaim, verdictDiffText } from '../data/specs'
@@ -16,6 +17,7 @@ import { t, tr } from '../ui/i18n'
 import { Icon } from '../ui/icons'
 import { CertificationsCard, DocumentsCard } from './DocsUi'
 import { FamilyAndCombosStrip } from './FamiliesScreen'
+import { BattleCard } from './BattleCards'
 import { DIcon } from './detailIcons'
 import './detail.css'
 
@@ -23,6 +25,8 @@ export interface ProductDetailScreenProps {
   product: Product
   onBack: () => void
   onCompare: () => void
+  /** v3.8 battle card: "FULL SIDE-BY-SIDE" opens Compare with the picked rival (MainProApp: push Compare(product.id, rival.id)). */
+  onCompareWith?: (rival: Product) => void
   onMeasure: () => void
   onOpenAccessory: (a: Accessory) => void
   onAllAccessories: () => void
@@ -170,10 +174,14 @@ function Overview({ product, split }: ProductDetailScreenProps & { split: boolea
 
 // ------------------------------------------------------------------ sales kit: certs, tests, family, docs, accessories, readings
 
-function SalesKit({ product, onOpenProduct, onOpenFamily, onOpenCombo, onOpenAccessory, onAllAccessories }: ProductDetailScreenProps) {
+function SalesKit({ product, onOpenProduct, onOpenFamily, onOpenCombo, onOpenAccessory, onAllAccessories, onCompareWith }: ProductDetailScreenProps) {
   const testRows = useMemo(() => measuredRows(product), [product])
+  const allProducts = useProducts()
   return (
     <>
+      {/* Battle card: why a Stylecraft / Gamma+ product wins against the rivals buyers compare it with (Rep Prep adds their talking points) */}
+      <BattleCard ours={product} all={allProducts} onCompare={rival => onCompareWith?.(rival)} />
+
       {/* What it's certified for (UL/ETL, NOM, CE, battery UN38.3...) - the first thing reps get asked */}
       <CertificationsCard product={product} {...stagger(4)} />
 

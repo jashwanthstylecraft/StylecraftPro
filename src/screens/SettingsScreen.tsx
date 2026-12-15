@@ -6,6 +6,7 @@ import { AccessoryRepository, useAccessories } from '../data/accessory'
 import { MeasurementStore, useMeasurements } from '../data/measurements'
 import { TeamSync } from '../data/teamsync'
 import { useStore } from '../data/store'
+import { RepPrep, useRepPrep } from '../data/repprep'
 import { Field, ScreenHeader, showToast } from '../ui/Common'
 import { staggerStyle } from '../ui/Motion'
 import { shareText } from '../ui/share'
@@ -13,8 +14,8 @@ import { t, tr, useLang } from '../ui/i18n'
 import { useBackHandler } from '../nav/NavProvider'
 import { ChangePasswordScreen } from './LoginScreen'
 
-/** Same number the Android build showed ("Stylecraft Pro 3.2"). */
-const APP_VERSION = '3.2'
+/** Same number the Android build showed ("Stylecraft Pro 3.8"). */
+const APP_VERSION = '3.8'
 
 export function SettingsScreen({ onBack }: { onBack: () => void }) {
   const lang = useLang()
@@ -39,6 +40,8 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
   const [repEmail, setRepEmail] = useState(AppPrefs.repEmail.get())
   const [repPhone, setRepPhone] = useState(AppPrefs.repPhone.get())
   const [teamStatus, setTeamStatus] = useState<string | null>(null)
+  const repPrepOn = useRepPrep()
+  const [pin, setPin] = useState('')
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState<string | null>(null)
 
@@ -73,6 +76,12 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
       : r.kind === 'notConfigured' ? tr('Saved. No link yet - leads stay on this phone.')
         : tr("Couldn't connect") + ': ' + r.reason)
     setBusy(false)
+  }
+
+  // RepPrep.unlock(pin): right PIN turns the mode on and clears the field; a wrong one only shows a toast
+  const turnOnRepPrep = () => {
+    if (RepPrep.unlock(pin)) setPin('')
+    else showToast(tr('Wrong PIN'))
   }
 
   const exportCsv = async () => {
@@ -134,6 +143,24 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
             <button className="btn btn-outline set-btn" onClick={() => setChangingPassword(true)}>{t('CHANGE PASSWORD')}</button>
             <button className="btn btn-outline set-btn set-signout" onClick={() => AppPrefs.clearSession()}>{t('SIGN OUT')}</button>
           </div>
+        </Section>
+
+        {/* v3.8: presenter mode for practising before a meeting. In memory only: off every time the app starts. */}
+        <Section title={t('REP PREP MODE')} index={2}>
+          <div className="set-note">
+            {t("Adds the rivals' talking points and how to answer them to the product pages. Only for practice before a meeting: it turns itself off every time the app starts.")}
+          </div>
+          <div className="set-gap" />
+          {repPrepOn ? (
+            <button className="btn btn-outline set-btn set-signout" onClick={() => RepPrep.lock()}>{t('TURN OFF REP PREP')}</button>
+          ) : (
+            <div className="set-row">
+              <div style={{ width: 140 }}>
+                <Field label={t('PIN')} value={pin} onChange={v => setPin(v.slice(0, 8))} type="password" inputMode="numeric" autoComplete="off" />
+              </div>
+              <button className="btn set-btn" style={{ ['--bg-c' as string]: '#FFAB40', ['--fg-c' as string]: '#000', fontWeight: 900 }} onClick={turnOnRepPrep}>{t('TURN ON')}</button>
+            </div>
+          )}
         </Section>
 
         <Section title={t('YOU & TEAM GOOGLE SHEET')} index={2}>

@@ -1,0 +1,21 @@
+/** v3.8 Spanish pairs for Rivals / Battle Cards / Rep Prep (from SpanishStrings.kt). Wire into i18n. */
+export const SPANISH_RIVALS: Record<string, string> = {
+  "WHY": "POR QUÉ",
+  "Compared with": "Comparado con",
+  "OUR ADVANTAGES": "NUESTRAS VENTAJAS",
+  "WHAT SETS IT APART": "LO QUE LA DISTINGUE",
+  "REP PREP · NOT FOR CUSTOMERS": "PREPARACIÓN · NO PARA CLIENTES",
+  "HIDE": "OCULTAR",
+  "THEIR TALKING POINTS": "SUS ARGUMENTOS",
+  "None: every published spec is equal or better on ours.": "Ninguno: cada especificación publicada es igual o mejor en la nuestra.",
+  "If they bring up": "Si mencionan",
+  "agree, then move to": "dale la razón y pasa a",
+  "agree, then move to the feel in the hand and the blade: offer a demo.": "dale la razón y pasa a cómo se siente en la mano y la cuchilla: ofrece una demo.",
+  "FULL SIDE-BY-SIDE": "COMPARACIÓN COMPLETA",
+  "REP PREP MODE": "MODO PREPARACIÓN",
+  "Adds the rivals' talking points and how to answer them to the product pages. Only for practice before a meeting: it turns itself off every time the app starts.": "Agrega a las páginas de producto los argumentos de la competencia y cómo responderlos. Solo para prepararse antes de una reunión: se apaga cada vez que se abre la app.",
+  "TURN ON": "ACTIVAR",
+  "TURN OFF REP PREP": "APAGAR MODO PREPARACIÓN",
+  "PIN": "PIN",
+  "Wrong PIN": "PIN incorrecto",
+}

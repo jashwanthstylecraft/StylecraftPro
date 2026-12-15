@@ -3,7 +3,7 @@
 // - Same-origin files (app code, catalog JSON, photos): served from the cache at once, refreshed in the background.
 // - Other sites (Google Sheets, Apps Script, competitor photos) are never touched, so sign-in and syncing behave as normal.
 // Raise CACHE when this file changes so old copies are removed.
-const CACHE = 'stylecraft-pro-v2'
+const CACHE = 'stylecraft-pro-v3'
 const SHELL = ['./', 'manifest.webmanifest', 'icon-512.png']
 
 self.addEventListener('install', event => {

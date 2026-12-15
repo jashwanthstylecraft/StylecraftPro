@@ -1,12 +1,12 @@
 import { Store } from '../data/store'
 import {
-  FRAME_SIZE, MedianSmoother, StableTone, clipperLabels, clipperRpm, dryerRpm, estimateFrequency, findPrincipalFrequency, toPcm16Scale,
+  AnalysisResult, AudioAnalyzer, FRAME_SIZE, FftAnalyzer, StableReading, clipperLabels, clipperRpm, dryerRpm, micLevelOf, toPcm16Scale,
   ClipperHealth, ClipperQuality,
 } from './dsp'
 
 export type AnalyzerMode = 'CLIPPER' | 'DRYER'
 
-/** UnifiedState (UnifiedViewModel.kt). */
+/** UnifiedState (UnifiedState.kt / UnifiedViewModel.kt). */
 export interface UnifiedState {
   mode: AnalyzerMode
   isRunning: boolean
@@ -17,12 +17,19 @@ export interface UnifiedState {
   clipperQuality: ClipperQuality
   dryerBladeCount: number
   dryerSignalQuality: number
+  /** Last fan-tone frequency (Hz) the dryer analyzer found; the FIND BLADE COUNT calculator divides it by the known speed. */
+  lastHz: number
+  /** Input level 0..1 for the MIC LEVEL bar. */
+  micLevel: number
 }
 
 const INITIAL: UnifiedState = {
   mode: 'CLIPPER', isRunning: false, displayedValue: 0, status: 'READY',
-  clipperHealth: 'Waiting', clipperQuality: 'None', dryerBladeCount: 13, dryerSignalQuality: 0,
+  clipperHealth: 'Waiting', clipperQuality: 'None', dryerBladeCount: 13, dryerSignalQuality: 0, lastHz: 0, micLevel: 0,
 }
+
+/** Frames (about 0.19 s each) of room noise learned before measuring (UnifiedViewModel.NOISE_FRAMES). */
+const NOISE_FRAMES = 8
 
 /** Receives mic audio on the audio thread and forwards the raw blocks (128 samples) to the page. */
 const WORKLET_SOURCE = `
@@ -56,9 +63,11 @@ class AnalyzerEngine {
   /** Each start gets a new token; an old capture stops as soon as the token changes. */
   private activeToken = 0
   private session: Session | null = null
-  private smoother = new MedianSmoother(5)
-  /** Only a steady pitch counts as a motor (see StableTone). */
-  private tone = new StableTone(4, 0.03, 0.04)
+  /** UnifiedViewModel.stable(): a reading is shown once 3 of the last 5 agree. */
+  private recent = new StableReading()
+  // Created per start() with the real sample rate of the browser's audio context.
+  private clipperAnalyzer = new AudioAnalyzer(44100)
+  private dryerAnalyzer = new FftAnalyzer(48000)
 
   private patch(p: Partial<UnifiedState>) { this.state.set({ ...this.state.get(), ...p }) }
 
@@ -68,7 +77,7 @@ class AnalyzerEngine {
   }
 
   setDryerBladeCount(count: number) {
-    this.smoother.clear()
+    this.recent.clear()
     this.patch({ dryerBladeCount: count })
   }
 
@@ -164,9 +173,40 @@ class AnalyzerEngine {
     }
     const mode = this.state.get().mode
     const token = ++this.activeToken
-    this.smoother.clear()
-    this.tone.clear()
-    this.patch({ isRunning: true, status: 'LISTENING...', displayedValue: 0 })
+    this.recent.clear()
+    // The tool/dryer must be off while the room noise is measured (start()).
+    const checking: ClipperHealth = mode === 'CLIPPER' ? 'CHECKING ROOM NOISE: KEEP THE TOOL OFF' : 'CHECKING ROOM NOISE: KEEP THE DRYER OFF'
+    this.patch({ isRunning: true, displayedValue: 0, status: checking, clipperHealth: checking, clipperQuality: 'None' })
+
+    // Frame 0 is thrown away (settling), the next NOISE_FRAMES learn the room noise, then every frame is measured.
+    let frameNo = 0
+    let toolSeemsOn = 0
+    let rate = 0
+    const onFrame = (frame: Float32Array, sampleRate: number) => {
+      if (rate !== sampleRate) {
+        rate = sampleRate
+        this.clipperAnalyzer = new AudioAnalyzer(sampleRate)
+        this.dryerAnalyzer = new FftAnalyzer(sampleRate)
+      }
+      const samples = toPcm16Scale(frame)
+      this.patch({ micLevel: micLevelOf(samples) })
+      if (frameNo === 0) {
+        this.clipperAnalyzer.resetNoise()
+        this.dryerAnalyzer.resetNoise()
+      } else if (frameNo <= NOISE_FRAMES) {
+        if (mode === 'DRYER') this.dryerAnalyzer.learnNoise(samples)
+        else if (this.clipperAnalyzer.learnNoise(samples)) toolSeemsOn++
+        if (frameNo === NOISE_FRAMES) {
+          // Too many "tool running" frames: the room was not quiet, so do not subtract it.
+          if (toolSeemsOn >= 4) this.clipperAnalyzer.resetNoise()
+          const on: ClipperHealth = mode === 'CLIPPER' ? 'TURN THE TOOL ON' : 'TURN THE DRYER ON'
+          this.patch({ status: on, clipperHealth: on })
+        }
+      } else {
+        this.process(mode, samples)
+      }
+      frameNo++
+    }
 
     // The analysis of one frame takes a few ms; if the page is busy, drop the oldest frames instead of lagging behind.
     let pending: { frame: Float32Array; sampleRate: number }[] = []
@@ -178,7 +218,7 @@ class AnalyzerEngine {
         while (pending.length && token === this.activeToken) {
           const { frame, sampleRate } = pending.shift()!
           if (pending.length > 2) pending = pending.slice(-1)
-          this.process(mode, frame, sampleRate)
+          onFrame(frame, sampleRate)
         }
       } finally { busy = false }
     }
@@ -188,7 +228,7 @@ class AnalyzerEngine {
       if (session === 'cancelled') return
       if (session === 'denied' || session === 'unavailable') {
         if (token === this.activeToken) {
-          this.patch({ isRunning: false, displayedValue: 0, status: session === 'denied' ? 'MICROPHONE PERMISSION NEEDED' : 'MICROPHONE UNAVAILABLE' })
+          this.patch({ isRunning: false, status: session === 'denied' ? 'MICROPHONE PERMISSION NEEDED' : 'MICROPHONE UNAVAILABLE' })
         }
         return
       }
@@ -207,46 +247,50 @@ class AnalyzerEngine {
     const s = this.session
     this.session = null
     s?.stop()
-    if (this.state.get().isRunning) this.patch({ isRunning: false, status: 'READY', displayedValue: 0 })
+    if (this.state.get().isRunning) this.patch({ isRunning: false, displayedValue: 0, status: 'READY', micLevel: 0 })
   }
 
-  private process(mode: AnalyzerMode, frame: Float32Array, sampleRate: number) {
-    const samples = toPcm16Scale(frame)
+  private process(mode: AnalyzerMode, samples: Float64Array) {
     if (mode === 'CLIPPER') {
-      const r = estimateFrequency(samples, sampleRate)
-      this.processClipper(r.frequency, r.quality)
+      this.processClipperData(this.clipperAnalyzer.estimateFrequency(samples))
     } else {
-      const [hz, q] = findPrincipalFrequency(samples, sampleRate)
-      this.processDryer(hz, q)
+      const [hz, q] = this.dryerAnalyzer.findPrincipalFrequency(samples)
+      this.processDryerData(hz, q)
     }
   }
 
-  private processClipper(hz: number, quality: number) {
-    const tone = this.tone.push(hz, quality)
-    if (hz <= 0 || tone.state === 'collecting') {
-      this.patch({ displayedValue: 0, clipperHealth: 'Waiting', clipperQuality: 'None' })
+  /** UnifiedViewModel.processClipperData */
+  private processClipperData(r: AnalysisResult) {
+    const cur = this.state.get()
+    if (r.frequency > 0) {
+      const steady = this.recent.push(clipperRpm(r.frequency))
+      const { health, strength } = clipperLabels(r.snrDb, steady !== null)
+      this.patch({ displayedValue: steady ?? cur.displayedValue, clipperHealth: health, clipperQuality: strength })
       return
     }
-    // Sound is present but it is not one steady motor pitch (voices, music, other tools): show no number.
-    if (tone.state === 'unstable') {
-      this.smoother.clear()
-      this.patch({ displayedValue: 0, clipperHealth: 'TOO NOISY', clipperQuality: 'Weak' })
-      return
-    }
-    const rpm = this.smoother.push(clipperRpm(tone.hz))
-    const { health, strength } = clipperLabels(quality)
-    this.patch({ displayedValue: rpm, clipperHealth: health, clipperQuality: strength })
+    this.recent.forgetOne()
+    this.patch({
+      displayedValue: r.noisy ? cur.displayedValue : 0,
+      clipperHealth: r.noisy ? 'TOO NOISY' : 'Waiting',
+      clipperQuality: r.noisy ? 'Weak' : 'None',
+    })
   }
 
-  private processDryer(hz: number, quality: number) {
-    const tone = this.tone.push(hz, quality)
-    if (hz <= 0 || tone.state !== 'locked') {
-      this.smoother.clear()
-      this.patch({ displayedValue: 0, dryerSignalQuality: 0 })
+  /** UnifiedViewModel.processDryerData */
+  private processDryerData(hz: number, quality: number) {
+    if (hz <= 0) {
+      this.recent.forgetOne()
+      this.patch({ status: 'TOO NOISY', dryerSignalQuality: 0 })
       return
     }
-    const rpm = this.smoother.push(dryerRpm(tone.hz, this.state.get().dryerBladeCount))
-    this.patch({ displayedValue: rpm, dryerSignalQuality: quality })
+    const cur = this.state.get()
+    const steady = this.recent.push(dryerRpm(hz, cur.dryerBladeCount))
+    this.patch({
+      displayedValue: steady ?? cur.displayedValue,
+      status: steady === null ? 'HOLD STEADY' : 'LISTENING...',
+      dryerSignalQuality: quality,
+      lastHz: hz,
+    })
   }
 }
 

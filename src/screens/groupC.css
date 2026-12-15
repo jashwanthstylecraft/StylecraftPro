@@ -6,7 +6,7 @@
 .c-hrow > * { flex: 0 0 auto; }
 
 /* Material FilterChip: 32px high, 8px radius, outlined; filled with --chip when selected */
-.c-chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.c-chips { display: flex; flex-shrink: 0; gap: 6px; overflow-x: auto; scrollbar-width: none; }
 .c-chips::-webkit-scrollbar { display: none; }
 .c-chip {
   --chip: var(--cyan); flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px;

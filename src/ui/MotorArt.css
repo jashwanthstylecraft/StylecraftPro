@@ -1,0 +1,33 @@
+/* MotorArt.kt: SpinningMotor / MotorSelector / MotorTile / find-blade-count dialog (dp = px). */
+.motor-art { display: block; }
+
+.motor-sel { display: flex; flex-direction: column; align-items: center; width: 100%; }
+.motor-sel-title { color: #888; font-size: 11px; font-weight: 700; }
+.motor-sel-row { display: flex; gap: 8px; align-items: flex-start; width: 100%; overflow-x: auto; padding-top: 8px; scrollbar-width: none; }
+.motor-sel-row::-webkit-scrollbar { display: none; }
+
+/* MotorTile: width 92, radius 14, 2 dp border, padding 6 x 10 */
+.motor-tile {
+  flex: none; width: 92px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; padding: 10px 6px;
+  border-radius: 14px; border: 2px solid #444; background: rgba(0, 0, 0, 0.4); color: #fff; font: inherit; cursor: pointer;
+}
+.motor-tile.on { border-color: var(--cyan); background: rgba(0, 229, 255, 0.18); }
+.motor-tile .motor-art { flex: none; }
+.motor-tile-label { margin-top: 6px; font-size: 11px; font-weight: 700; text-align: center; color: #ccc; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.motor-tile-count { font-size: 11px; text-align: center; color: #888; }
+.motor-tile.on .motor-tile-label { color: #fff; }
+.motor-tile.on .motor-tile-count { color: var(--cyan); }
+
+.motor-sel-step { display: flex; align-items: center; padding-top: 10px; }
+.motor-step-btn {
+  background: transparent; color: #fff; font: inherit; font-size: 18px; cursor: pointer; min-width: 48px; height: 40px; padding: 0 16px;
+  border-radius: 20px; border: 1px solid rgba(255, 255, 255, 0.3);
+}
+.motor-step-text { color: #fff; font-size: 16px; font-weight: 700; padding: 0 16px; }
+.motor-find-btn { background: transparent; border: 0; color: var(--cyan); font: inherit; font-size: 12px; padding: 10px 12px; cursor: pointer; }
+
+.motor-dialog { gap: 0; min-width: 260px; }
+.motor-dialog-title { font-size: 24px; margin-bottom: 16px; }
+.motor-dialog-text { font-size: 13px; white-space: pre-line; }
+.motor-dialog-field { margin-top: 10px; width: 100%; }
+.motor-dialog-msg { margin-top: 10px; color: var(--cyan); font-size: 14px; font-weight: 700; }

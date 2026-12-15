@@ -10,6 +10,7 @@ import { AnimatedGlowIcon, staggerStyle } from '../ui/Motion'
 import { Icon } from '../ui/icons'
 import { useIsTablet, useIsWide } from '../ui/adaptive'
 import { t, useLang } from '../ui/i18n'
+import { MyDayCard } from './MyDayCard'
 
 export interface HomeScreenProps {
   onOpenCategory: (c: Category) => void
@@ -56,8 +57,11 @@ export function HomeScreen(p: HomeScreenProps) {
   const header = (
     <>
       <div style={{ height: 24 }} />
-      <div className="home-title stagger" style={staggerStyle(0, 70, 16)}>{t('STYLECRAFT PRO')}</div>
-      <div className="home-tag stagger" style={staggerStyle(1, 70, 12)}>{t('FIELD SALES SUITE')}</div>
+      <div className="home-logo-row stagger" style={staggerStyle(0, 70, 16)}>
+        <img className="home-logo" src={assetUrl('img/logo_white.png')} alt="Stylecraft" style={{ width: tablet ? '45%' : '80%' }} />
+      </div>
+      <div style={{ height: 8 }} />
+      <div className="home-tag stagger" style={staggerStyle(1, 70, 12)}>{t('PRO · FIELD SALES SUITE')}</div>
       <div className="home-scan" />
 
       {/* One search for every product and accessory */}
@@ -69,6 +73,9 @@ export function HomeScreen(p: HomeScreenProps) {
           <span>{t('Search: cordless clipper under $200…')}</span>
         </button>
       </div>
+
+      <div style={{ height: 16 }} />
+      <MyDayCard onOpenLeads={p.onOpenLeads} />
     </>
   )
 

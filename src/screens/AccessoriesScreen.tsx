@@ -9,6 +9,8 @@ import { useProducts } from '../data/repository'
 import { money } from '../data/format'
 import { Brand, Field, Pill, ProductImage, ScreenHeader, Spinner, openUrl } from '../ui/Common'
 import { staggerStyle } from '../ui/Motion'
+import { BLADE_NOTE, bladeProfile } from '../data/blades'
+import { BladeBars, BladePicker } from './BladePicker'
 import { t } from '../ui/i18n'
 import { GIcon } from './groupCIcons'
 import './groupC.css'
@@ -54,6 +56,9 @@ export function AccessoriesScreen({ forProduct, onBack, onOpen }: AccessoriesScr
       (q === '' || a.name.toLowerCase().includes(q) || a.brand.toLowerCase().includes(q) ||
         (a.model?.toLowerCase().includes(q) ?? false) || (a.fitsText?.toLowerCase().includes(q) ?? false)))
   }, [base, typeFilter, brandFilter, query])
+  // v3.8: a swipeable Blade Picker tops the grid when the Blades are showing (type chip All or Blades).
+  const blades = useMemo(() => shown.filter(a => a.type === 'BLADE'), [shown])
+  const showPicker = (typeFilter === ALL || typeFilter === 'BLADE') && blades.length > 0
 
   return (
     <div className="screen">
@@ -93,6 +98,7 @@ export function AccessoriesScreen({ forProduct, onBack, onOpen }: AccessoriesScr
       ) : (
         <div className="scroll">
           <div className="acc-grid">
+            {showPicker && <BladePicker className="acc-picker" blades={blades} onOpen={onOpen} />}
             {shown.map((a, i) => (
               <AccessoryCard key={a.id} item={a} className="stagger" style={staggerStyle(i % 10, 55)} onClick={() => onOpen(a)} />
             ))}
@@ -137,7 +143,7 @@ export function AccessoryCard({ item, onClick, className, style }: { item: Acces
   return (
     <div className={'acc-card bounce' + (className ? ' ' + className : '')} onClick={onClick}
       style={{ ...style, borderColor: own ? `color-mix(in srgb, ${accent} 60%, transparent)` : accent }}>
-      <div className="acc-photo">
+      <div className={'acc-photo' + (item.type === 'BLADE' ? ' blade' : '')}>
         <AccessoryImage item={item} />
         <span className="acc-type-badge"><GIcon name={accessoryTypeIcon(item.type)} size={14} color="#fff" /></span>
         {item.priceUsd != null && <span className="acc-price">{usd0(item.priceUsd)}</span>}
@@ -174,7 +180,7 @@ export function AccessoryDetailScreen({ item, onBack, onOpenProduct }: Accessory
       <div className="scroll">
         <ScreenHeader title={item.name.toUpperCase()} subtitle={`${item.brand.toUpperCase()} · ${t(accessoryTypeLabel(item.type)).toUpperCase()}`} onBack={onBack} />
 
-        <div className="stagger acc-hero" style={staggerStyle(0, 70, 40)}>
+        <div className={'stagger acc-hero' + (item.type === 'BLADE' ? ' blade' : '')} style={staggerStyle(0, 70, 40)}>
           <AccessoryImage item={item} />
         </div>
 
@@ -183,6 +189,9 @@ export function AccessoryDetailScreen({ item, onBack, onOpenProduct }: Accessory
           {accessoryIsOwnBrand(item) ? <Pill text={item.brand.toUpperCase()} color={Brand.Red} /> : <Pill text={t('COMPETITOR')} color={Brand.Muted} />}
           {item.priceUsd != null && <Pill text={money(item.priceUsd)} color={Brand.Lime} />}
         </div>
+
+        {/* What this blade does best (v3.8): estimated bars from the blade's design */}
+        {item.type === 'BLADE' && <BladeProfileCard item={item} />}
 
         {/* Specs */}
         <div className="stagger acc-specs" style={staggerStyle(2)}>
@@ -244,6 +253,18 @@ export function AccessoryDetailScreen({ item, onBack, onOpenProduct }: Accessory
         )}
         <div style={{ height: 40 }} />
       </div>
+    </div>
+  )
+}
+
+/** The gold-bordered card of the blade's detail page: tag, Bulk / Fade / Detail bars and the estimate note. */
+function BladeProfileCard({ item }: { item: Accessory }) {
+  const profile = useMemo(() => bladeProfile(item), [item.id])
+  return (
+    <div className="acc-blade-card">
+      <div className="c-label" style={{ color: profile.tagColor, letterSpacing: 2 }}>{profile.tag}</div>
+      <BladeBars profile={profile} />
+      <div style={{ color: BLADE_NOTE, fontSize: 11, paddingTop: 6 }}>{t("Bars are estimates from each blade's design (blade type, tooth and width) as the brand describes it, not lab tests.")}</div>
     </div>
   )
 }

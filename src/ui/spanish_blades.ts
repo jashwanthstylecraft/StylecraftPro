@@ -1,0 +1,26 @@
+// Spanish for the Blade Picker and MotorArt (pairs copied from v3.8 SpanishStrings.kt).
+export const SPANISH_BLADES: Record<string, string> = {
+  'BLADE PICKER': 'SELECTOR DE CUCHILLAS',
+  'Swipe and tap a blade to see what it does best': 'Desliza y toca una cuchilla para ver para qué es mejor',
+  "Bars are estimates from each blade's design (blade type, tooth and width) as the brand describes it, not lab tests.":
+    'Las barras son estimaciones según el diseño de cada cuchilla (tipo, diente y ancho) descrito por la marca, no pruebas de laboratorio.',
+  'Previous': 'Anterior',
+  'Next': 'Siguiente',
+  'Bulk': 'Volumen',
+  'Fade': 'Degradado',
+  'Detail': 'Detalle',
+  'DETAILS': 'DETALLES',
+  'DRYER MOTOR': 'MOTOR DEL SECADOR',
+  'OTHER': 'OTRO',
+  'blades': 'aspas',
+  'Known speed (RPM)': 'Velocidad conocida (RPM)',
+  "Don't know the blades? FIND BLADE COUNT": '¿No sabes las aspas? CALCULAR ASPAS',
+  'Find the blade count': 'Calcular el número de aspas',
+  '1. Run a dryer whose speed you know (spec sheet or a tachometer) and press START.': '1. Enciende un secador cuya velocidad conozcas (ficha técnica o tacómetro) y toca INICIAR.',
+  '2. Type that speed. The app divides the fan tone it hears by it.': '2. Escribe esa velocidad. La app divide el tono del ventilador que escucha entre ella.',
+  'Fan tone heard': 'Tono del ventilador',
+  "That doesn't look right: check the speed you typed.": 'No parece correcto: revisa la velocidad que escribiste.',
+  'Waiting for a steady fan tone: press START with the dryer running.': 'Esperando un tono estable: toca INICIAR con el secador encendido.',
+  'USE': 'USAR',
+  'CANCEL': 'CANCELAR',
+}

@@ -1,0 +1,24 @@
+/* BattleCards.kt */
+.bc-card { border-radius: 18px; border-color: rgba(255, 23, 68, 0.55); padding: 16px; }
+.bc-why { color: var(--red); font-size: 12px; font-weight: 900; letter-spacing: 2px; }
+.bc-muted11 { color: var(--muted); font-size: 11px; }
+.bc-muted12 { color: var(--muted); font-size: 12px; }
+.bc-chips { display: flex; flex-direction: row; gap: 8px; overflow-x: auto; margin-top: 10px; scrollbar-width: none; }
+.bc-chips::-webkit-scrollbar { display: none; }
+.bc-chip {
+  flex: 0 0 auto; padding: 7px 14px; border-radius: 20px; font-size: 12px; font-weight: 700; color: #fff;
+  background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.15);
+}
+.bc-chip.on { background: var(--cyan); border-color: var(--cyan); color: #000; }
+.bc-rival { display: flex; flex-direction: row; align-items: center; margin-top: 12px; }
+.bc-photo { width: 64px; height: 64px; flex: 0 0 auto; border-radius: 12px; background: var(--photo-bg); padding: 6px; position: relative; }
+.bc-rival-text { flex: 1 1 0; min-width: 0; margin-left: 12px; }
+.bc-rival-name { color: #fff; font-size: 15px; font-weight: 700; -webkit-line-clamp: 2; }
+.bc-points-title { font-size: 11px; font-weight: 900; letter-spacing: 1.5px; }
+.bc-point { padding-top: 4px; align-items: flex-start; }
+.bc-prep { margin-top: 12px; padding: 12px; border-radius: 12px; background: rgba(255, 171, 64, 0.08); border: 1px solid rgba(255, 171, 64, 0.4); }
+.bc-prep-head { display: flex; flex-direction: row; align-items: center; }
+.bc-prep-title { flex: 1 1 0; color: #FFAB40; font-size: 11px; font-weight: 900; letter-spacing: 1.5px; }
+.bc-hide { color: #FFAB40; font-size: 11px; font-weight: 700; padding: 4px 8px; border-radius: 8px; background: transparent; border: 0; }
+.bc-reply { margin-top: 8px; color: lightgray; font-size: 13px; }
+.btn.bc-full { margin-top: 12px; height: 40px; border-radius: 20px; border-color: rgba(0, 229, 255, 0.6); font-size: 14px; letter-spacing: 0; }

@@ -1,0 +1,20 @@
+// v3.8 home dashboard + intro strings (pairs from SpanishStrings.java).
+export const SPANISH_HOME: Record<string, string> = {
+  'Good morning': 'Buenos días',
+  'Good afternoon': 'Buenas tardes',
+  'Good evening': 'Buenas noches',
+  'MY DAY': 'MI DÍA',
+  'FOLLOW-UPS TODAY': 'SEGUIMIENTOS HOY',
+  'LEADS THIS WEEK': 'CONTACTOS ESTA SEMANA',
+  'WANT A DEMO': 'QUIEREN DEMO',
+  'No follow-ups planned': 'No hay seguimientos programados',
+  'Set a follow-up date on each lead so nobody goes cold': 'Pon una fecha de seguimiento a cada contacto para que ninguno se enfríe',
+  'Overdue since': 'Atrasado desde',
+  'DUE': 'PENDIENTES',
+  'LATE': 'ATRASADOS',
+  'WON': 'GANADOS',
+  'Next': 'Siguiente',
+  'PRO · FIELD SALES SUITE · WORLDWIDE': 'PRO · SUITE DE VENTAS · EN TODO EL MUNDO',
+  'PRO · FIELD SALES SUITE': 'PRO · SUITE DE VENTAS',
+  'Tap to skip': 'Toca para saltar',
+}

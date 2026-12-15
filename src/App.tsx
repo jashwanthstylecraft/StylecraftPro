@@ -129,6 +129,7 @@ function Screens() {
         const product = ProductRepository.findById(s.productId)
         if (!product) return <Missing onBack={back} />
         return <ProductDetailScreen product={product} onBack={back}
+          onCompareWith={r => push({ kind: 'Compare', firstId: product.id, secondId: r.id })}
           onCompare={() => push({ kind: 'Catalog', category: product.category, pickForId: product.id })}
           onMeasure={() => push({ kind: 'SpeedTool', mode: product.category === 'DRYER' ? 'DRYER' : 'CLIPPER', productId: product.id })}
           onOpenAccessory={a => push({ kind: 'AccessoryDetail', accessoryId: a.id })}
@@ -219,8 +220,8 @@ function Shell() {
   const { signedIn, mustChange } = useBoot()
   const [intro, setIntro] = useState<'show' | 'leaving' | 'gone'>('show')
   useEffect(() => {
-    const a = window.setTimeout(() => setIntro('leaving'), 1700)
-    const b = window.setTimeout(() => setIntro('gone'), 2200)
+    const a = window.setTimeout(() => setIntro(i => (i === 'show' ? 'leaving' : i)), 3600)   // v3.8 shows the intro for 3.6 s (tap to skip)
+    const b = window.setTimeout(() => setIntro('gone'), 4100)
     return () => { window.clearTimeout(a); window.clearTimeout(b) }
   }, [])
 
@@ -229,7 +230,7 @@ function Shell() {
   return (
     <div className="app-root">
       {ready && (!signedIn ? <LoginScreen /> : mustChange ? <ChangePasswordScreen /> : <Screens />)}
-      {intro !== 'gone' && <IntroOverlay leaving={intro === 'leaving'} />}
+      {intro !== 'gone' && <IntroOverlay leaving={intro === 'leaving'} onSkip={() => setIntro(i => (i === 'show' ? 'leaving' : i))} />}
       <ToastHost />
     </div>
   )

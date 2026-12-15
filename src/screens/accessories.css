@@ -19,3 +19,12 @@
 .acc-fit-row {
   display: flex; align-items: center; margin: 4px 16px; padding: 8px; border-radius: 14px; background: var(--card);
 }
+
+/* v3.8 blades: wider photo boxes (AccessoryCard 1.5, detail photo 1.8) and the gold-bordered blade-profile card (padding 16, radius 18, bottom 12). */
+.acc-photo.blade { aspect-ratio: 1.5; }
+.acc-hero.blade { aspect-ratio: 1.8; }
+.acc-picker { grid-column: 1 / -1; padding-bottom: 12px; }
+.acc-blade-card {
+  margin: 0 16px 12px; padding: 16px; border-radius: 18px; background: var(--card);
+  border: 1px solid color-mix(in srgb, #F2B84B 50%, transparent);
+}

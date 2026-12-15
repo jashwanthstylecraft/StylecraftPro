@@ -9,7 +9,9 @@
 .home-wide > .home-col.right { flex: 1 1 0; }
 .home-wide > .home-col > * { width: 100%; }
 
-.home-title { color: #fff; font-size: 28px; font-weight: 900; letter-spacing: 4px; text-align: center; line-height: 1.25; }
+/* v3.8: white wordmark (logo drawable), 26dp high, 80% of the width (45% on tablets), left-aligned inside that box */
+.home-logo-row { display: flex; justify-content: center; width: 100%; }
+.home-logo { height: 26px; object-fit: contain; object-position: left center; display: block; }
 .home-tag { color: var(--red); font-size: 12px; font-weight: 700; letter-spacing: 2px; text-align: center; }
 
 /* thin line with a light sweeping across it, like a scanner */

@@ -1,15 +1,13 @@
 /**
- * Pure DSP for the Speed Analyzer (AudioAnalyzer.kt + FftAnalyzer.kt).
- * No browser APIs here, so it can be unit-tested in Node.
+ * Pure DSP for the Speed Analyzer: port of AudioAnalyzer.kt (+ Biquad), FftAnalyzer.kt and the helper maths of
+ * UnifiedViewModel.kt from Stylecraft Pro v3.8. No browser APIs here, so it can be unit-tested in Node.
  *
- * The Kotlin code works on 16-bit PCM and its thresholds (rms < 150, power < 1e6) assume that scale.
+ * The Kotlin code works on 16-bit PCM and its thresholds (rms 5, rms 30, ...) assume that scale.
  * Web Audio gives floats in -1..1, so callers convert with `toPcm16Scale()` before analysing.
- * The sample rate is a parameter (the browser picks it, usually 44.1 or 48 kHz).
+ * The sample rate is a constructor parameter (the browser picks it, usually 44.1 or 48 kHz).
  */
 
 export const FRAME_SIZE = 8192
-
-export interface ClipperResult { frequency: number; quality: number; rms: number }
 
 /** Float samples (-1..1) -> the Int16 value range the thresholds were tuned for. */
 export function toPcm16Scale(input: ArrayLike<number>): Float64Array {
@@ -21,64 +19,196 @@ export function toPcm16Scale(input: ArrayLike<number>): Float64Array {
   return out
 }
 
-function goertzelPower(x: Float64Array, targetHz: number, sampleRate: number): number {
-  const omega = (2 * Math.PI * targetHz) / sampleRate
-  const coeff = 2 * Math.cos(omega)
-  let s0: number
-  let s1 = 0
-  let s2 = 0
-  for (let i = 0; i < x.length; i++) {
-    s0 = x[i] + coeff * s1 - s2
-    s2 = s1
-    s1 = s0
+// ---------------------------------------------------------------------------------------------------------------------
+// Biquad (AudioAnalyzer.kt)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Second-order IIR filter (RBJ cookbook, Q = 0.7071). */
+export class Biquad {
+  private x1 = 0
+  private x2 = 0
+  private y1 = 0
+  private y2 = 0
+  private constructor(private b0: number, private b1: number, private b2: number, private a1: number, private a2: number) {}
+
+  static highPass(fc: number, fs: number): Biquad {
+    const w0 = (2 * Math.PI * fc) / fs
+    const alpha = Math.sin(w0) / 1.4142
+    const cos = Math.cos(w0)
+    const a0 = 1 + alpha
+    return new Biquad(((1 + cos) / 2) / a0, -(1 + cos) / a0, ((1 + cos) / 2) / a0, (-2 * cos) / a0, (1 - alpha) / a0)
   }
-  return s1 * s1 + s2 * s2 - coeff * s1 * s2
+
+  static lowPass(fc: number, fs: number): Biquad {
+    const w0 = (2 * Math.PI * fc) / fs
+    const alpha = Math.sin(w0) / 1.4142
+    const cos = Math.cos(w0)
+    const a0 = 1 + alpha
+    return new Biquad(((1 - cos) / 2) / a0, (1 - cos) / a0, ((1 - cos) / 2) / a0, (-2 * cos) / a0, (1 - alpha) / a0)
+  }
+
+  process(x: number): number {
+    const y = this.b0 * x + this.b1 * this.x1 + this.b2 * this.x2 - this.a1 * this.y1 - this.a2 * this.y2
+    this.x2 = this.x1
+    this.x1 = x
+    this.y2 = this.y1
+    this.y1 = y
+    return y
+  }
 }
 
-/** AudioAnalyzer.estimateFrequency: Goertzel scan 60..350 Hz (3,600..21,000 RPM) with a Hann window. */
-export function estimateFrequency(samples: ArrayLike<number>, sampleRate = 44100): ClipperResult {
-  const n = samples.length
-  let mean = 0
-  for (let i = 0; i < n; i++) mean += samples[i]
-  mean /= n
+// ---------------------------------------------------------------------------------------------------------------------
+// AudioAnalyzer (clipper / trimmer / shaver)
+// ---------------------------------------------------------------------------------------------------------------------
 
-  const x = new Float64Array(n)
-  let rms = 0
-  for (let i = 0; i < n; i++) {
-    const w = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (n - 1))
-    const v = (samples[i] - mean) * w
-    x[i] = v
-    rms += v * v
-  }
-  rms = Math.sqrt(rms / n)
+export interface AnalysisResult { frequency: number; quality: number; rms: number; snrDb: number; noisy: boolean }
 
-  // Threshold for noise floor
-  if (rms < 150) return { frequency: 0, quality: 0, rms }
+const F_MIN = 60
+const F_MAX = 350
+const HARMONICS = 3
+const MIN_RMS = 5.0
+const MIN_SNR_DB = 8.0
+const OVER_SUBTRACT = 2.0
 
-  let bestFreq = 0
-  let bestPower = 0
-  let totalPower = 0
-  for (let f = 60; f <= 350; f++) {
-    const p = goertzelPower(x, f, sampleRate)
-    totalPower += p
-    // Bias towards typical clipper ranges (80-250 Hz)
-    const weighted = f >= 80 && f <= 250 ? p * 1.2 : p
-    if (weighted > bestPower) { bestPower = weighted; bestFreq = f }
+/** Clipper motor pitch finder: band-passed Goertzel scan with room-noise subtraction and a harmonic score. */
+export class AudioAnalyzer {
+  private readonly topHz = 1052
+  private noiseSum: Float64Array
+  private noiseFrames = 0
+  private noise: Float64Array | null = null
+
+  constructor(private readonly sampleRate = 44100) {
+    this.noiseSum = new Float64Array(this.topHz + 1)
   }
 
-  // Refine detection around the peak
-  let refinedFreq = bestFreq
-  let refinedPower = bestPower
-  const start = Math.max(60, bestFreq - 1)
-  const end = Math.min(350, bestFreq + 1)
-  for (let f = start; f <= end; f += 0.2) {
-    const p = goertzelPower(x, f, sampleRate)
-    if (p > refinedPower) { refinedPower = p; refinedFreq = f }
+  get hasNoiseProfile(): boolean { return this.noise !== null }
+
+  resetNoise() {
+    this.noiseSum = new Float64Array(this.topHz + 1)
+    this.noiseFrames = 0
+    this.noise = null
   }
 
-  const quality = totalPower > 0 ? Math.min(1, Math.max(0, bestPower / totalPower)) : 0
-  return { frequency: refinedFreq, quality, rms }
+  private goertzelPower(x: Float64Array, targetHz: number): number {
+    const coeff = 2 * Math.cos((2 * Math.PI * targetHz) / this.sampleRate)
+    let s1 = 0
+    let s2 = 0
+    for (let i = 0; i < x.length; i++) {
+      const s0 = x[i] + coeff * s1 - s2
+      s2 = s1
+      s1 = s0
+    }
+    return s1 * s1 + s2 * s2 - coeff * s1 * s2
+  }
+
+  /** Mean removal, 45 Hz high-pass, 1200 Hz low-pass, Hann window. Returns the windowed signal and its RMS. */
+  private prepare(samples: ArrayLike<number>): [Float64Array, number] {
+    const n = samples.length
+    let sum = 0
+    for (let i = 0; i < n; i++) sum += samples[i]
+    const mean = sum / n
+    const hp = Biquad.highPass(45, this.sampleRate)
+    const lp = Biquad.lowPass(1200, this.sampleRate)
+    const x = new Float64Array(n)
+    let power = 0
+    for (let i = 0; i < n; i++) {
+      x[i] = lp.process(hp.process(samples[i] - mean)) * (0.5 - Math.cos((i * 2 * Math.PI) / (n - 1)) * 0.5)
+      power += x[i] * x[i]
+    }
+    return [x, Math.sqrt(power / n)]
+  }
+
+  private spectrum(x: Float64Array): Float64Array {
+    const out = new Float64Array(this.topHz + 1)
+    for (let f = F_MIN - 1; f <= this.topHz; f++) out[f] = this.goertzelPower(x, f)
+    return out
+  }
+
+  /**
+   * Adds one frame to the room-noise profile (the average spectrum of the frames learned so far).
+   * Returns true when the frame looks like a tool is running (loud and one clear peak): the caller then treats the
+   * "quiet room" as not quiet.
+   */
+  learnNoise(samples: ArrayLike<number>): boolean {
+    const [x, rms] = this.prepare(samples)
+    const spec = this.spectrum(x)
+    for (let i = 0; i < spec.length; i++) this.noiseSum[i] += spec[i]
+    this.noiseFrames++
+    const avg = new Float64Array(this.noiseSum.length)
+    for (let i = 0; i < avg.length; i++) avg[i] = this.noiseSum[i] / this.noiseFrames
+    this.noise = avg
+    let total = 0
+    let peak = 0
+    for (let i = F_MIN; i <= F_MAX; i++) {
+      total += spec[i]
+      if (spec[i] > peak) peak = spec[i]
+    }
+    return rms > 30 && total > 0 && peak / total > 0.12
+  }
+
+  estimateFrequency(samples: ArrayLike<number>): AnalysisResult {
+    const [x, rms] = this.prepare(samples)
+    if (rms < MIN_RMS) return { frequency: 0, quality: 0, rms, snrDb: 0, noisy: false }
+
+    const spec = this.spectrum(x)
+    const noise = this.noise
+    const sub = new Float64Array(spec.length)
+    for (let i = 0; i < spec.length; i++) sub[i] = Math.max(0, spec[i] - (noise ? noise[i] : 0) * OVER_SUBTRACT)
+
+    // Local maxima of the noise-subtracted spectrum (61..349 Hz), strongest 6 (stable sort, ties keep the lower Hz).
+    const peaks: number[] = []
+    for (let i = F_MIN + 1; i < F_MAX; i++) {
+      if (sub[i] > 0 && sub[i] >= sub[i - 1] && sub[i] >= sub[i + 1]) peaks.push(i)
+    }
+    const top = peaks.map((hz, idx) => ({ hz, idx })).sort((a, b) => (sub[b.hz] - sub[a.hz]) || (a.idx - b.idx)).slice(0, 6).map(p => p.hz)
+    if (top.length === 0) return { frequency: 0, quality: 0, rms, snrDb: 0, noisy: true }
+
+    // Pick the candidate whose harmonics (2x, 3x) also stand out; a little bias towards the usual 80..250 Hz band.
+    const near = (arr: Float64Array, i: number) => (i + 1 < arr.length ? Math.max(arr[i], arr[i - 1], arr[i + 1]) : 0)
+    const score = (i: number) => {
+      const s = sub[i] + near(sub, i * 2) * 0.6 + near(sub, i * HARMONICS) * 0.4
+      return i >= 80 && i < 251 ? s * 1.15 : s
+    }
+    let best = top[0]
+    let bestScore = score(best)
+    for (let k = 1; k < top.length; k++) {
+      const s = score(top[k])
+      if (bestScore < s) { best = top[k]; bestScore = s }
+    }
+
+    // Refine around the peak on the unsubtracted signal (0.1 Hz steps).
+    let freq = best
+    let power = this.goertzelPower(x, freq)
+    for (let f = Math.max(60, best - 1); f <= Math.min(350, best + 1); f += 0.1) {
+      const p = this.goertzelPower(x, f)
+      if (p > power) { freq = f; power = p }
+    }
+
+    let total = 0
+    for (let i = F_MIN; i <= F_MAX; i++) total += sub[i]
+    const quality = total > 0 ? Math.min(1, Math.max(0, sub[best] / total)) : 0
+
+    // Signal-to-noise: against the learned room noise at that pitch, or (no profile) the median level of the band.
+    let reference: number
+    if (noise) reference = noise[best]
+    else {
+      const band: number[] = []
+      for (let i = F_MIN; i <= F_MAX; i++) band.push(spec[i])
+      band.sort((a, b) => a - b)
+      reference = band[145]
+    }
+    const snrDb = Math.log10((spec[best] + 1e-9) / (reference + 1e-9)) * 10
+
+    if (snrDb >= MIN_SNR_DB && quality >= 0.03) return { frequency: freq, quality, rms, snrDb, noisy: false }
+    return { frequency: 0, quality, rms, snrDb, noisy: true }
+  }
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// FftAnalyzer (dryer)
+// ---------------------------------------------------------------------------------------------------------------------
+
+const MIN_HZ = 200.0
 
 /** In-place radix-2 FFT (FftAnalyzer.fft). */
 function fft(real: Float64Array, imag: Float64Array) {
@@ -86,8 +216,7 @@ function fft(real: Float64Array, imag: Float64Array) {
   if (n <= 1) return
 
   let i = 0
-  let j = 1
-  while (j < n - 1) {
+  for (let j = 1; j < n - 1; j++) {
     let k = n >> 1
     while (k <= i) { i -= k; k >>= 1 }
     i += k
@@ -95,7 +224,6 @@ function fft(real: Float64Array, imag: Float64Array) {
       const tr = real[j]; real[j] = real[i]; real[i] = tr
       const ti = imag[j]; imag[j] = imag[i]; imag[i] = ti
     }
-    j++
   }
 
   for (let m = 2; m <= n; m <<= 1) {
@@ -121,93 +249,138 @@ function fft(real: Float64Array, imag: Float64Array) {
   }
 }
 
-/** FftAnalyzer.findPrincipalFrequency: returns [frequencyHz, quality 0..1]; [0, 0] when nothing usable. */
-export function findPrincipalFrequency(samples: ArrayLike<number>, sampleRate = 48000): [number, number] {
-  const n = samples.length
-  const m = Math.pow(2, Math.ceil(Math.log2(n)))
-  const real = new Float64Array(m)
-  const imag = new Float64Array(m)
+/** Dryer fan-tone finder: FFT power spectrum with room-noise subtraction and an SNR gate. */
+export class FftAnalyzer {
+  private noiseSum: Float64Array | null = null
+  private noiseFrames = 0
 
-  for (let i = 0; i < n; i++) {
-    const window = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (n - 1)))
-    real[i] = samples[i] * window
+  constructor(private readonly sampleRate = 48000) {}
+
+  resetNoise() {
+    this.noiseSum = null
+    this.noiseFrames = 0
   }
 
-  fft(real, imag)
-
-  let maxPower = -1
-  let maxBin = -1
-  // Positive half only; ignore everything under 200 Hz (mechanical vibration)
-  const startBin = Math.trunc((200 * m) / sampleRate)
-  const endBin = m / 2
-
-  for (let i = startBin; i < endBin; i++) {
-    const power = real[i] * real[i] + imag[i] * imag[i]
-    if (power > maxPower) { maxPower = power; maxBin = i }
+  /** Power spectrum of one frame (bins 0..m/2) and the FFT size m. */
+  private powerSpectrum(samples: ArrayLike<number>): [Float64Array, number] {
+    const n = samples.length
+    const m = Math.pow(2, Math.ceil(Math.log2(n)))
+    const real = new Float64Array(m)
+    const imag = new Float64Array(m)
+    let sum = 0
+    for (let i = 0; i < n; i++) sum += samples[i]
+    const mean = sum / n
+    for (let i = 0; i < n; i++) real[i] = (samples[i] - mean) * (1 - Math.cos((i * 2 * Math.PI) / (n - 1))) * 0.5
+    fft(real, imag)
+    const half = m / 2 + 1
+    const power = new Float64Array(half)
+    for (let i = 0; i < half; i++) power[i] = real[i] * real[i] + imag[i] * imag[i]
+    return [power, m]
   }
 
-  if (maxBin === -1 || maxPower < 1e6) return [0, 0]
+  learnNoise(samples: ArrayLike<number>) {
+    const [power] = this.powerSpectrum(samples)
+    let sum = this.noiseSum
+    if (!sum || sum.length !== power.length) {
+      sum = new Float64Array(power.length)
+      this.noiseSum = sum
+      this.noiseFrames = 0
+    }
+    for (let i = 0; i < power.length; i++) sum[i] += power[i]
+    this.noiseFrames++
+  }
 
-  // Parabolic interpolation for better precision
-  const alpha = maxBin > 0 ? real[maxBin - 1] ** 2 + imag[maxBin - 1] ** 2 : 0
-  const beta = maxPower
-  const gamma = maxBin < endBin - 1 ? real[maxBin + 1] ** 2 + imag[maxBin + 1] ** 2 : 0
+  /** Returns [frequencyHz, quality 0..1]; [0, 0] when nothing usable (nothing above the room noise by 8 dB). */
+  findPrincipalFrequency(samples: ArrayLike<number>): [number, number] {
+    const [power, m] = this.powerSpectrum(samples)
+    const minBin = Math.max(1, Math.trunc((m * MIN_HZ) / this.sampleRate))
+    const half = m / 2
 
-  const p = 2 * beta - alpha - gamma !== 0 ? (0.5 * (alpha - gamma)) / (alpha - 2 * beta + gamma) : 0
-  const preciseBin = maxBin + p
-  const freq = (preciseBin * sampleRate) / m
+    let noise: Float64Array | null = null
+    if (this.noiseSum && this.noiseSum.length === power.length && this.noiseFrames > 0) {
+      noise = new Float64Array(this.noiseSum.length)
+      for (let i = 0; i < noise.length; i++) noise[i] = this.noiseSum[i] / this.noiseFrames
+    }
 
-  // Signal quality estimate: peak height vs average
-  let totalPower = 0
-  for (let i = startBin; i < endBin; i++) totalPower += real[i] * real[i] + imag[i] * imag[i]
-  const quality = Math.min(100, Math.max(0, maxPower / (totalPower / (endBin - startBin)))) / 100
+    const sub = new Float64Array(power.length)
+    for (let i = 0; i < power.length; i++) sub[i] = Math.max(0, power[i] - (noise ? noise[i] : 0) * OVER_SUBTRACT)
 
-  return [freq, quality]
+    let maxPower = -1
+    let maxBin = -1
+    for (let i = minBin; i < half; i++) {
+      if (sub[i] > maxPower) { maxPower = sub[i]; maxBin = i }
+    }
+    if (maxBin <= 0 || !(maxPower > 0)) return [0, 0]
+
+    const reference = noise
+      ? noise[maxBin]
+      : Array.from(power.subarray(minBin, half)).sort((a, b) => a - b)[Math.trunc((half - minBin) / 2)]
+    if (Math.log10((power[maxBin] + 1e-9) / (reference + 1e-9)) * 10 < MIN_SNR_DB) return [0, 0]
+
+    // Parabolic interpolation for better precision
+    const a = sub[maxBin - 1]
+    const b = sub[maxBin]
+    const c = maxBin < half - 1 ? sub[maxBin + 1] : 0
+    const denom = a - OVER_SUBTRACT * b + c
+    const delta = denom !== 0 ? Math.min(0.5, Math.max(-0.5, ((a - c) * 0.5) / denom)) : 0
+    const freq = ((maxBin + delta) * this.sampleRate) / m
+
+    let total = 0
+    for (let i = minBin; i < half; i++) total += sub[i]
+    const quality = total > 0 ? Math.min(100, Math.max(0, b / (total / (half - minBin)))) / 100 : 0
+    return [freq, quality]
+  }
 }
 
-/** Median of the last few readings (UnifiedViewModel.smooth), so the number doesn't jump around. */
-export class MedianSmoother {
-  private recent: number[] = []
-  constructor(private size = 5) {}
-  clear() { this.recent = [] }
-  push(value: number): number {
-    this.recent.push(value)
-    while (this.recent.length > this.size) this.recent.shift()
-    return [...this.recent].sort((a, b) => a - b)[Math.trunc(this.recent.length / 2)]
-  }
+// ---------------------------------------------------------------------------------------------------------------------
+// UnifiedViewModel helpers
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** UnifiedViewModel.micLevelOf: 0..1 bar, -70 dBFS (empty) .. -10 dBFS (full), on the mean-removed frame. */
+export function micLevelOf(samples: ArrayLike<number>): number {
+  const n = samples.length
+  let sum = 0
+  for (let i = 0; i < n; i++) sum += samples[i]
+  const mean = sum / n
+  let sq = 0
+  for (let i = 0; i < n; i++) { const d = samples[i] - mean; sq += d * d }
+  const rms = Math.max(Math.sqrt(sq / n), 0.001)
+  const v = (70 + Math.log10(rms / 32768) * 20) / 60
+  return Math.min(1, Math.max(0, v))
 }
 
 /**
- * Rejects sounds that are not a running motor. A trimmer / clipper / dryer motor holds one steady pitch, while voices,
- * music, tapping and passing noise move around. A reading is only accepted when the last `size` frames (about 0.2 s each)
- * all found the same pitch within `tolerance` and had a clear peak.
+ * UnifiedViewModel.stable(): keeps the last 5 readings; a value is only shown once at least 3 of them agree
+ * (within 4% of the median). Returns the median of the agreeing ones, or null ("HOLD STEADY").
  */
-export type ToneState = 'collecting' | 'locked' | 'unstable'
-export class StableTone {
+export class StableReading {
   private recent: number[] = []
-  constructor(private size = 4, private tolerance = 0.03, private minQuality = 0.04) {}
   clear() { this.recent = [] }
-  push(hz: number, quality: number): { hz: number; state: ToneState } {
-    this.recent.push(hz > 0 && quality >= this.minQuality ? hz : 0)
-    while (this.recent.length > this.size) this.recent.shift()
-    if (this.recent.length < this.size) return { hz: 0, state: 'collecting' }
-    const lo = Math.min(...this.recent), hi = Math.max(...this.recent)
-    if (lo <= 0 || hi / lo > 1 + this.tolerance) return { hz: 0, state: 'unstable' }
-    return { hz: [...this.recent].sort((a, b) => a - b)[Math.trunc(this.size / 2)], state: 'locked' }
+  /** forgetOne(): a frame without a usable pitch drops the oldest reading. */
+  forgetOne() { if (this.recent.length) this.recent.shift() }
+  push(value: number): number | null {
+    this.recent.push(value)
+    while (this.recent.length > 5) this.recent.shift()
+    const sorted = [...this.recent].sort((a, b) => a - b)
+    const median = sorted[Math.trunc(this.recent.length / 2)]
+    const agree = this.recent.filter(v => Math.abs(v - median) <= median * 0.04).sort((a, b) => a - b)
+    return agree.length >= 3 ? agree[Math.trunc(agree.length / 2)] : null
   }
-}
-
-export type ClipperHealth = 'Waiting' | 'CLEAN SIGNAL' | 'GOOD SIGNAL' | 'WEAK SIGNAL' | 'TOO NOISY'
-export type ClipperQuality = 'None' | 'Strong' | 'Medium' | 'Weak'
-
-/** processClipperData: label strings for a quality value. */
-export function clipperLabels(quality: number): { health: ClipperHealth; strength: ClipperQuality } {
-  const strength: ClipperQuality = quality > 0.15 ? 'Strong' : quality > 0.06 ? 'Medium' : 'Weak'
-  const health: ClipperHealth = quality > 0.15 ? 'CLEAN SIGNAL' : quality > 0.08 ? 'GOOD SIGNAL' : quality > 0.04 ? 'WEAK SIGNAL' : 'TOO NOISY'
-  return { health, strength }
 }
 
 /** Frequency (Hz) of the clipper motor -> RPM, as the Kotlin did: (hz * 60) truncated. */
 export const clipperRpm = (hz: number) => Math.trunc(hz * 60)
 /** Dryer: fan blade frequency -> RPM. */
 export const dryerRpm = (hz: number, bladeCount: number) => Math.trunc((hz * 60) / bladeCount)
+
+export type ClipperHealth =
+  | 'Waiting' | 'CLEAN SIGNAL' | 'GOOD SIGNAL' | 'WEAK SIGNAL' | 'TOO NOISY' | 'HOLD STEADY'
+  | 'CHECKING ROOM NOISE: KEEP THE TOOL OFF' | 'CHECKING ROOM NOISE: KEEP THE DRYER OFF' | 'TURN THE TOOL ON' | 'TURN THE DRYER ON'
+export type ClipperQuality = 'None' | 'Strong' | 'Medium' | 'Weak'
+
+/** processClipperData: strength and health labels from the SNR (dB) of a detected pitch; `steady` = stable() returned a value. */
+export function clipperLabels(snrDb: number, steady: boolean): { health: ClipperHealth; strength: ClipperQuality } {
+  const strength: ClipperQuality = snrDb >= 20 ? 'Strong' : snrDb >= 12 ? 'Medium' : 'Weak'
+  const health: ClipperHealth = !steady ? 'HOLD STEADY' : snrDb >= 20 ? 'CLEAN SIGNAL' : snrDb >= 12 ? 'GOOD SIGNAL' : 'WEAK SIGNAL'
+  return { health, strength }
+}
