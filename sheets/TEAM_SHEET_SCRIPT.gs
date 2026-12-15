@@ -254,7 +254,7 @@ function login(user, password) {
 // A rep can sign in with Google only when their Google email is in the Email column (or Username column)
 // of the Users tab and the row is Active = yes. Then redeploy: Deploy > Manage deployments > pencil > New version.
 // ---------------------------------------------------------------------------------------------
-const GOOGLE_CLIENT_ID = '';
+const GOOGLE_CLIENT_ID = '841478119858-hsglpr78tuiievt22u30cu9jo04gb9q0.apps.googleusercontent.com';
 
 /** Finds the Users-tab row whose Email (column C) or Username (column A) equals the address, case-insensitive. */
 function findUserByEmail(email) {

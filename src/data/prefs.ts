@@ -12,7 +12,7 @@ export const CatalogConfig = {
    * OAuth Web client ID for "Sign in with Google" (ends in .apps.googleusercontent.com). It is a PUBLIC value, not a secret.
    * The owner fills it in here and in GOOGLE_CLIENT_ID of sheets/TEAM_SHEET_SCRIPT.gs. Empty = the Google button is hidden.
    */
-  GOOGLE_CLIENT_ID: '',
+  GOOGLE_CLIENT_ID: '841478119858-hsglpr78tuiievt22u30cu9jo04gb9q0.apps.googleusercontent.com',
 }
 
 const P = 'vision_prefs:'
