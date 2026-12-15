@@ -3,6 +3,7 @@ import { NavProvider, useNav } from './nav/NavProvider'
 import { Screen } from './nav/screens'
 import { AppPrefs, useSignedIn } from './data/prefs'
 import { useStore } from './data/store'
+import { isRepOnlyScreen, shellView, useAccess } from './data/access'
 import { ProductRepository } from './data/repository'
 import { AccessoryRepository } from './data/accessory'
 import { ComboRepository } from './data/combo'
@@ -15,6 +16,7 @@ import { IntroOverlay } from './ui/Intro'
 import { ToastHost } from './ui/Common'
 import { LoginScreen, ChangePasswordScreen } from './screens/LoginScreen'
 import { HomeScreen } from './screens/HomeScreen'
+import { SignInRequired } from './screens/SignInRequired'
 import { Category } from './data/product'
 
 // Screens other than Home / Login load on demand, so the first download stays small.
@@ -68,10 +70,13 @@ function ScreenHost({ screenKey, dir, children }: { screenKey: string; dir: 1 | 
 function Screens() {
   const nav = useNav()
   const wide = useIsWide()
+  const { isRep } = useAccess()
   const { current, push, pop, replaceTop } = nav
   const back = pop
 
   const render = (s: Screen): ReactNode => {
+    // Rep-only screens (leads): a guest who deep-links to one gets a friendly sign-in prompt
+    if (!isRep && isRepOnlyScreen(s.kind)) return <SignInRequired onBack={back} />
     switch (s.kind) {
       case 'Home':
         return <HomeScreen
@@ -167,6 +172,7 @@ function Screens() {
 function useBoot() {
   const nav = useNav()
   const signedIn = useSignedIn()
+  const guest = useStore(AppPrefs.guest)
   const mustChange = useStore(AppPrefs.mustChangePassword)
 
   // Load the catalog, then check for an updated online catalog (silently ignored when offline / not set up).
@@ -207,17 +213,18 @@ function useBoot() {
     if (signedIn) {
       void TeamSync.checkSession()
       void DocsRepository.refresh()
-    } else {
-      nav.reset()
+    } else if (!guest) {
+      nav.reset()   // signed out: back to Home underneath the login screen (a guest keeps the screen, e.g. a deep link)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [signedIn])
+  }, [signedIn, guest])
 
-  return { signedIn, mustChange }
+  return { signedIn, guest, mustChange }
 }
 
 function Shell() {
-  const { signedIn, mustChange } = useBoot()
+  const { signedIn, guest, mustChange } = useBoot()
+  const view = shellView(signedIn, guest, mustChange)
   const [intro, setIntro] = useState<'show' | 'leaving' | 'gone'>('show')
   useEffect(() => {
     const a = window.setTimeout(() => setIntro(i => (i === 'show' ? 'leaving' : i)), 3600)   // v3.8 shows the intro for 3.6 s (tap to skip)
@@ -229,7 +236,7 @@ function Shell() {
   const ready = intro !== 'show'
   return (
     <div className="app-root">
-      {ready && (!signedIn ? <LoginScreen /> : mustChange ? <ChangePasswordScreen /> : <Screens />)}
+      {ready && (view === 'login' ? <LoginScreen /> : view === 'changePassword' ? <ChangePasswordScreen /> : <Screens />)}
       {intro !== 'gone' && <IntroOverlay leaving={intro === 'leaving'} onSkip={() => setIntro(i => (i === 'show' ? 'leaving' : i))} />}
       <ToastHost />
     </div>

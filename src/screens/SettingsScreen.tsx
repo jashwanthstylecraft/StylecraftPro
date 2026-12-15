@@ -7,6 +7,7 @@ import { MeasurementStore, useMeasurements } from '../data/measurements'
 import { TeamSync } from '../data/teamsync'
 import { useStore } from '../data/store'
 import { RepPrep, useRepPrep } from '../data/repprep'
+import { useAccess } from '../data/access'
 import { Field, ScreenHeader, showToast } from '../ui/Common'
 import { staggerStyle } from '../ui/Motion'
 import { shareText } from '../ui/share'
@@ -19,6 +20,7 @@ const APP_VERSION = '3.8'
 
 export function SettingsScreen({ onBack }: { onBack: () => void }) {
   const lang = useLang()
+  const { isRep } = useAccess()
   const [changingPassword, setChangingPassword] = useState(false)
   useBackHandler(changingPassword, () => setChangingPassword(false))
 
@@ -135,7 +137,16 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
           <div className="set-count">{t('Accessories in the app') + `: ${accessories.length}`}</div>
         </Section>
 
-        <Section title={t('ACCOUNT')} index={2}>
+        {!isRep && (
+          <Section title={t('ACCOUNT')} index={2}>
+            <div className="set-white">{t('Guest mode')}</div>
+            <div className="muted" style={{ fontSize: 13 }}>{t('Sign in with your rep account to use leads, documents and Rep Prep.')}</div>
+            <div className="set-gap" />
+            <button className="btn btn-red set-btn" onClick={() => AppPrefs.clearGuest()}>{t('SIGN IN')}</button>
+          </Section>
+        )}
+
+        {isRep && <Section title={t('ACCOUNT')} index={2}>
           <div className="set-white">{t('Signed in as') + ' ' + user}</div>
           <div className="muted" style={{ fontSize: 13 }}>{t('Region') + ': ' + (region.trim() === '' ? t('not set (ask your manager)') : region)}</div>
           <div className="set-gap" />
@@ -143,10 +154,10 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
             <button className="btn btn-outline set-btn" onClick={() => setChangingPassword(true)}>{t('CHANGE PASSWORD')}</button>
             <button className="btn btn-outline set-btn set-signout" onClick={() => AppPrefs.clearSession()}>{t('SIGN OUT')}</button>
           </div>
-        </Section>
+        </Section>}
 
         {/* v3.8: presenter mode for practising before a meeting. In memory only: off every time the app starts. */}
-        <Section title={t('REP PREP MODE')} index={2}>
+        {isRep && <Section title={t('REP PREP MODE')} index={2}>
           <div className="set-note">
             {t("Adds the rivals' talking points and how to answer them to the product pages. Only for practice before a meeting: it turns itself off every time the app starts.")}
           </div>
@@ -161,9 +172,9 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
               <button className="btn set-btn" style={{ ['--bg-c' as string]: '#FFAB40', ['--fg-c' as string]: '#000', fontWeight: 900 }} onClick={turnOnRepPrep}>{t('TURN ON')}</button>
             </div>
           )}
-        </Section>
+        </Section>}
 
-        <Section title={t('YOU & TEAM GOOGLE SHEET')} index={2}>
+        {isRep && <Section title={t('YOU & TEAM GOOGLE SHEET')} index={2}>
           <div className="set-note">
             {t("Lets this phone send leads and measured speeds to your Google Sheet. Set up once with TEAM_SHEET_SCRIPT.gs (in the project's sheets folder).")}
           </div>
@@ -180,7 +191,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
           <div className="set-gap" />
           <button className="btn btn-cyan set-btn" disabled={busy} onClick={() => void saveTeam()}>{t('SAVE & TEST')}</button>
           {teamStatus != null && <div className="set-status">{teamStatus}</div>}
-        </Section>
+        </Section>}
 
         <Section title={t('SAVED MEASUREMENTS')} index={3}>
           <div style={{ color: '#fff' }}>{`${measurements.length} ` + t('readings saved')}</div>

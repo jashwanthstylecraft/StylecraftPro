@@ -206,6 +206,10 @@ textarea.input { resize: vertical; min-height: 96px; }
 .auth-bg { position: absolute; inset: 0; object-fit: cover; opacity: 0.35; width: 100%; height: 100%; }
 .auth-scroll { position: absolute; inset: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; padding: 32px 24px; }
 .auth-card { width: 100%; max-width: 520px; background: rgba(22, 22, 22, 0.92); border-radius: 20px; padding: 20px; }
+.google-btn-wrap { display: flex; justify-content: center; margin-top: 14px; min-height: 44px; }
+.google-btn { width: 100%; max-width: 400px; display: flex; justify-content: center; color-scheme: light; }
+.auth-divider { display: flex; align-items: center; gap: 10px; margin: 18px 0 12px; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: 2px; }
+.auth-divider::before, .auth-divider::after { content: ''; flex: 1; height: 1px; background: rgba(255, 255, 255, 0.15); }
 
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.18); border-radius: 4px; }

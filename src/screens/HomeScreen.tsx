@@ -4,6 +4,8 @@ import { CATEGORIES, Category, categoryPlural } from '../data/product'
 import { useProducts } from '../data/repository'
 import { useAccessories } from '../data/accessory'
 import { useLeads } from '../data/leads'
+import { useAccess } from '../data/access'
+import { AppPrefs } from '../data/prefs'
 import { assetUrl } from '../data/repository'
 import { Brand, CategoryIcon } from '../ui/Common'
 import { AnimatedGlowIcon, staggerStyle } from '../ui/Motion'
@@ -47,6 +49,7 @@ const ACCENT: Record<Category, string> = {
 export function HomeScreen(p: HomeScreenProps) {
   useLang()
   const leadCount = useLeads().length
+  const { isRep } = useAccess()
   const products = useProducts()
   const accessories = useAccessories()
   const wide = useIsWide()
@@ -75,7 +78,12 @@ export function HomeScreen(p: HomeScreenProps) {
       </div>
 
       <div style={{ height: 16 }} />
-      <MyDayCard onOpenLeads={p.onOpenLeads} />
+      {isRep ? <MyDayCard onOpenLeads={p.onOpenLeads} /> : (
+        <button className="btn btn-red btn-block home-guest-signin" onClick={() => AppPrefs.clearGuest()}>
+          <Icon name="person" size={18} color="#fff" />{t('SIGN IN')}
+          <span className="sub">{t('Guest mode: sign in to use leads, documents and Rep Prep')}</span>
+        </button>
+      )}
     </>
   )
 
@@ -111,9 +119,11 @@ export function HomeScreen(p: HomeScreenProps) {
       <HomeActionCard title={t('SPEED ANALYZER')} subtitle={t('Measure RPM with the microphone')}
         icon={<PathIcon d={PATH_SPEED} color={Brand.Cyan} />} color={Brand.Cyan} index={8} onClick={p.onOpenSpeedTool} />
       <div style={{ height: 12 }} />
-      <HomeActionCard title={t('LEADS')} subtitle={t('Save barbers & shops after a demo') + (leadCount > 0 ? ` · ${leadCount}` : '')}
-        icon={<PathIcon d={PATH_PERSON_ADD} color="#69F0AE" />} color="#69F0AE" index={9} onClick={p.onOpenLeads} />
-      <div style={{ height: 12 }} />
+      {isRep && <>
+        <HomeActionCard title={t('LEADS')} subtitle={t('Save barbers & shops after a demo') + (leadCount > 0 ? ` · ${leadCount}` : '')}
+          icon={<PathIcon d={PATH_PERSON_ADD} color="#69F0AE" />} color="#69F0AE" index={9} onClick={p.onOpenLeads} />
+        <div style={{ height: 12 }} />
+      </>}
       <HomeActionCard title={t('FAVORITES & SHOW MODE')} subtitle={t('Your picks, full-screen slideshow')}
         icon={<Icon name="star" size={26} color="#FFC400" />} color="#FFC400" index={10} onClick={p.onOpenFavorites} />
     </>

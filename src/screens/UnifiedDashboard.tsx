@@ -5,6 +5,7 @@ import { MeasurementStore } from '../data/measurements'
 import { claimIsRange, claimText, checkClaim, speedClaim, verdictDiffText, NOT_PUBLISHED } from '../data/specs'
 import { useProducts } from '../data/repository'
 import { useStore } from '../data/store'
+import { useAccess } from '../data/access'
 import { AnalyzerMode } from '../nav/screens'
 import { analyzer, UnifiedState } from '../audio/engine'
 import { ScreenHeader, BottomSheet, showToast } from '../ui/Common'
@@ -32,6 +33,7 @@ const card = (radius: number, alpha: number): CSSProperties => ({
 export function UnifiedDashboard({ initialMode, product, onBack }: UnifiedDashboardProps) {
   useLang()
   const state = useStore(analyzer.state)
+  const { isRep } = useAccess()
   const allProducts = useProducts()
   const [target, setTarget] = useState<Product | null | undefined>(product)
   const [showPicker, setShowPicker] = useState(false)
@@ -102,6 +104,7 @@ export function UnifiedDashboard({ initialMode, product, onBack }: UnifiedDashbo
             {target && <TestingCard target={target} rpm={state.displayedValue} />}
 
             <div style={{ height: 16 }} />
+            {isRep ? (<>
             <button
               className="bounce"
               disabled={!canSave}
@@ -118,6 +121,9 @@ export function UnifiedDashboard({ initialMode, product, onBack }: UnifiedDashbo
               <button onClick={() => setShowPicker(true)} style={{ background: 'none', border: 'none', color: 'gray', fontSize: 12, padding: '10px 12px', cursor: 'pointer' }}>
                 {t('Change product')}
               </button>
+            )}
+            </>) : (
+              <div style={{ width: '100%', textAlign: 'center', color: 'gray', fontSize: 13, padding: '14px 0' }}>{t('Sign in to save readings')}</div>
             )}
 
             <div style={{ height: 16 }} />

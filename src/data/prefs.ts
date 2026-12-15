@@ -8,6 +8,11 @@ export const CatalogConfig = {
   REMOTE_ACCESSORIES_URL: 'https://docs.google.com/spreadsheets/d/1Fhw-bPaZbUuzcvBjFQmmM7G-d6sq5Z3Q1V8cU_8fEJI/edit#gid=1506679807',
   /** Apps Script web app of that sheet (link ending in /exec) for leads and "Send to catalog". */
   TEAM_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbxIfkvTibrreG3HWbzquVEWuXtuHtvM0bmZ_iLIIjJqGT26hiNGjh091LEhuKkGPyEY/exec',
+  /**
+   * OAuth Web client ID for "Sign in with Google" (ends in .apps.googleusercontent.com). It is a PUBLIC value, not a secret.
+   * The owner fills it in here and in GOOGLE_CLIENT_ID of sheets/TEAM_SHEET_SCRIPT.gs. Empty = the Google button is hidden.
+   */
+  GOOGLE_CLIENT_ID: '',
 }
 
 const P = 'vision_prefs:'
@@ -45,6 +50,8 @@ export const AppPrefs = {
   /** Sales region of the signed-in rep (from the Users tab), e.g. "USA - Southeast" or "South America". */
   region: new Store<string>(str('region')),
   favorites: new Store<string[]>(loadFavorites()),
+  /** True when the user chose "Continue as guest" (no sign-in; the team sheet is never contacted). */
+  guest: new Store<boolean>(bool('guest')),
 
   setRegion(value: string | null | undefined) {
     const v = value?.trim() ?? ''
@@ -54,12 +61,15 @@ export const AppPrefs = {
 
   /** Saves the session; the rep's name, email and phone from the Users tab fill in the follow-up signature. */
   setSession(user: string, token: string, mustChange: boolean, name?: string | null, email?: string | null, phone?: string | null) {
+    AppPrefs.clearGuest()
     AppPrefs.sessionUser.set(user); AppPrefs.sessionToken.set(token); AppPrefs.mustChangePassword.set(mustChange)
     save('session_user', user); save('session_token', token); save('session_must_change', String(mustChange))
     const n = name?.trim(); if (n) { AppPrefs.repName.set(n); save('rep_name', n) }
     const e = email?.trim(); if (e) { AppPrefs.repEmail.set(e); save('rep_email', e) }
     const p = phone?.trim(); if (p) { AppPrefs.repPhone.set(p); save('rep_phone', p) }
   },
+  enterGuest() { AppPrefs.guest.set(true); save('guest', 'true') },
+  clearGuest() { AppPrefs.guest.set(false); ls.remove(P + 'guest') },
   setPasswordChanged() { AppPrefs.mustChangePassword.set(false); save('session_must_change', 'false') },
   clearSession() {
     AppPrefs.sessionUser.set(''); AppPrefs.sessionToken.set(''); AppPrefs.mustChangePassword.set(false)
@@ -113,7 +123,7 @@ export const AppPrefs = {
 
 /** Hook for any pref store: `const lang = usePref('language')`. */
 type PrefKey = 'language' | 'catalogUrl' | 'accessoriesUrl' | 'teamScriptUrl' | 'teamKey' | 'repName' | 'repEmail' | 'repPhone' |
-  'lastEvent' | 'sessionUser' | 'sessionToken' | 'mustChangePassword' | 'region' | 'favorites'
+  'lastEvent' | 'sessionUser' | 'sessionToken' | 'mustChangePassword' | 'region' | 'favorites' | 'guest'
 type PrefValue<K extends PrefKey> = typeof AppPrefs[K] extends Store<infer T> ? T : never
 export function usePref<K extends PrefKey>(key: K): PrefValue<K> {
   return useStore(AppPrefs[key] as unknown as Store<PrefValue<K>>)

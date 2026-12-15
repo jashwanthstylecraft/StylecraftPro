@@ -8,6 +8,7 @@ import { AppPrefs, usePref } from '../data/prefs'
 import { MeasurementStore, useMeasurements } from '../data/measurements'
 import { checkClaim, claimIsRange, claimText, measuredRows, specRows, speedClaim, verdictDiffText } from '../data/specs'
 import { TeamSync } from '../data/teamsync'
+import { useAccess } from '../data/access'
 import { money, nf } from '../data/format'
 import { Brand, Pill, ProductImage, ScreenHeader, Spinner, localImageUrls, motorImageUrl, openUrl, showToast } from '../ui/Common'
 import { DataCallout, EnergyParticleSystem, RotatingScannerRing } from '../ui/Blueprint'
@@ -177,13 +178,14 @@ function Overview({ product, split }: ProductDetailScreenProps & { split: boolea
 function SalesKit({ product, onOpenProduct, onOpenFamily, onOpenCombo, onOpenAccessory, onAllAccessories, onCompareWith }: ProductDetailScreenProps) {
   const testRows = useMemo(() => measuredRows(product), [product])
   const allProducts = useProducts()
+  const { isRep } = useAccess()
   return (
     <>
-      {/* Battle card: why a Stylecraft / Gamma+ product wins against the rivals buyers compare it with (Rep Prep adds their talking points) */}
-      <BattleCard ours={product} all={allProducts} onCompare={rival => onCompareWith?.(rival)} />
+      {/* Battle card: why a Stylecraft / Gamma+ product wins against the rivals buyers compare it with (Rep Prep adds their talking points). Reps only. */}
+      {isRep && <BattleCard ours={product} all={allProducts} onCompare={rival => onCompareWith?.(rival)} />}
 
-      {/* What it's certified for (UL/ETL, NOM, CE, battery UN38.3...) - the first thing reps get asked */}
-      <CertificationsCard product={product} {...stagger(4)} />
+      {/* What it's certified for (UL/ETL, NOM, CE, battery UN38.3...) - the first thing reps get asked. Comes from the team sheet: reps only. */}
+      {isRep && <CertificationsCard product={product} {...stagger(4)} />}
 
       {/* Stylecraft's own test results (from the catalog / Google Sheet), next to what the brand claims */}
       {testRows.length > 0 && (
@@ -213,7 +215,7 @@ function SalesKit({ product, onOpenProduct, onOpenFamily, onOpenCombo, onOpenAcc
       <FamilyAndCombosStrip product={product} onOpenProduct={onOpenProduct} onOpenFamily={onOpenFamily} onOpenCombo={onOpenCombo} />
 
       {/* IB, TDS, battery SDS, certificates and test reports (Access column decides view / share) */}
-      <DocumentsCard product={product} />
+      {isRep && <DocumentsCard product={product} />}
 
       <CompatibleAccessoriesRow product={product} onOpen={onOpenAccessory} onSeeAll={onAllAccessories} />
 
@@ -226,6 +228,7 @@ function SalesKit({ product, onOpenProduct, onOpenFamily, onOpenCombo, onOpenAcc
 function SpeedReadings({ product }: { product: Product }) {
   const all = useMeasurements()
   const [sending, setSending] = useState(false)
+  const { isRep } = useAccess()
   const measurements = useMemo(() => all.filter(m => m.productId === product.id && m.rpm > 0).sort((a, b) => b.timestamp - a.timestamp), [all, product.id])
   if (measurements.length === 0) return null
   const avg = Math.trunc(measurements.reduce((s, m) => s + m.rpm, 0) / measurements.length)
@@ -265,10 +268,14 @@ function SpeedReadings({ product }: { product: Product }) {
           </div>
         )}
         {/* Send the average to the team Google Sheet, so it shows as "Measured by Stylecraft" on every phone */}
-        <button className="btn btn-outline btn-block" disabled={sending} onClick={send}
-          style={{ marginTop: 10, borderColor: 'rgba(204,255,0,0.6)', borderRadius: 10, color: Brand.Lime, fontSize: 13 }}>
-          {sending ? <Spinner size={16} color={Brand.Lime} /> : t('SEND TO CATALOG') + ' · ' + nf(avg) + ' RPM'}
-        </button>
+        {isRep ? (
+          <button className="btn btn-outline btn-block" disabled={sending} onClick={send}
+            style={{ marginTop: 10, borderColor: 'rgba(204,255,0,0.6)', borderRadius: 10, color: Brand.Lime, fontSize: 13 }}>
+            {sending ? <Spinner size={16} color={Brand.Lime} /> : t('SEND TO CATALOG') + ' · ' + nf(avg) + ' RPM'}
+          </button>
+        ) : (
+          <div className="muted" style={{ marginTop: 10, fontSize: 12, textAlign: 'center' }}>{t('Sign in to save readings')}</div>
+        )}
         <div style={{ height: 8 }} />
         {measurements.slice(0, 6).map((m, i) => (
           <div key={m.timestamp + '-' + i} className="row">
@@ -287,6 +294,7 @@ function SpeedReadings({ product }: { product: Product }) {
 // ------------------------------------------------------------------ actions: motor animation, buttons, sources
 
 function Actions({ product, onCompare, onMeasure, onAddLead }: ProductDetailScreenProps) {
+  const { isRep } = useAccess()
   // Motor animation for Stylecraft / Gamma+ (IN2 vector motor, or the Rebel 2.0 animation for DC motors).
   // The numbers shown come from this product's own specs.
   const motorUrl = useMemo(() => motorImageUrl(product), [product])
@@ -332,12 +340,12 @@ function Actions({ product, onCompare, onMeasure, onAddLead }: ProductDetailScre
           </button>
         </div>
       )}
-      <div style={{ padding: '0 16px' }}>
+      {isRep && <div style={{ padding: '0 16px' }}>
         <button className="btn btn-outline btn-block" onClick={onAddLead}
           style={{ height: 50, borderRadius: 12, fontSize: 13, fontWeight: 700, letterSpacing: 0, color: '#69F0AE', borderColor: 'rgba(105,240,174,0.6)' }}>
           <DIcon name="personAdd" size={18} color="#69F0AE" />{t('SAVE A LEAD FOR THIS PRODUCT')}
         </button>
-      </div>
+      </div>}
 
       {/* Where the specs came from (brand page, manuals, retailers) */}
       {allSources.length > 0 && (

@@ -45,6 +45,8 @@ function doPost(e) {
     try {
       // Sign-in: the user name and password come from the "Users" tab of the private leads sheet
       if (body.type === 'login') return reply(login(body.user, body.password));
+      // "Sign in with Google": the app sends the Google ID token; the email in it must be listed in the Users tab
+      if (body.type === 'googleLogin') return reply(googleLogin(body.credential));
       if (body.type === 'ping') {
         const leadsName = LEADS_SPREADSHEET_ID ? SpreadsheetApp.openById(LEADS_SPREADSHEET_ID).getName() : 'this sheet';
         return reply({ ok: true, message: 'Connected. Catalog: ' + SpreadsheetApp.getActive().getName() + ' - Leads: ' + leadsName });
@@ -239,6 +241,76 @@ function login(user, password) {
   u.sh.getRange(u.row, 7).setValue(mustChange ? 'yes' : 'no');
   u.sh.getRange(u.row, 10, 1, 3).setValues([[token, new Date(), 0]]);
   return { ok: true, message: 'Welcome, ' + (u.name || u.user), user: u.user, token: token, mustChange: mustChange,
+    name: u.name, email: u.email, phone: u.phone, region: u.region };
+}
+
+// ---------------------------------------------------------------------------------------------
+// SIGN IN WITH GOOGLE
+//
+// One-time setup: Google Cloud Console > APIs & Services > Credentials > Create credentials > OAuth client ID >
+// Application type "Web application", Authorized JavaScript origin https://jashwanthstylecraft.github.io
+// Paste the Client ID it gives you (ends in .apps.googleusercontent.com) below, and in the web app's
+// src/data/prefs.ts (CatalogConfig.GOOGLE_CLIENT_ID). It is a public value, not a secret.
+// A rep can sign in with Google only when their Google email is in the Email column (or Username column)
+// of the Users tab and the row is Active = yes. Then redeploy: Deploy > Manage deployments > pencil > New version.
+// ---------------------------------------------------------------------------------------------
+const GOOGLE_CLIENT_ID = '';
+
+/** Finds the Users-tab row whose Email (column C) or Username (column A) equals the address, case-insensitive. */
+function findUserByEmail(email) {
+  const key = String(email || '').trim().toLowerCase();
+  if (!key) return null;
+  const sh = usersSheet();
+  const values = sh.getDataRange().getValues();
+  for (let r = 1; r < values.length; r++) {
+    const v = values[r];
+    if (String(v[2] || '').trim().toLowerCase() === key || String(v[0] || '').trim().toLowerCase() === key) {
+      return {
+        sh: sh, row: r + 1, user: String(v[0]).trim(), name: String(v[1] || '').trim(), email: String(v[2] || '').trim(),
+        phone: String(v[3] || '').trim(), temp: String(v[4] || ''), active: String(v[5] || '').trim().toLowerCase(),
+        mustChange: String(v[6] || '').trim().toLowerCase() === 'yes', hash: String(v[7] || ''), salt: String(v[8] || ''),
+        token: String(v[9] || ''), failed: Number(v[11]) || 0, region: String(v[12] || '').trim()
+      };
+    }
+  }
+  return null;
+}
+
+/** Checks a Google ID token with Google and returns the verified email, or { error }. The token is never stored or logged. */
+function verifyGoogleToken(credential) {
+  if (!GOOGLE_CLIENT_ID) return { error: 'Google sign-in is not set up yet' };
+  const token = String(credential || '');
+  if (!token) return { error: 'Google sign-in failed. Please try again.' };
+  const bad = { error: 'Google sign-in could not be verified. Please try again.' };
+  let res;
+  try {
+    res = UrlFetchApp.fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(token), { method: 'get', muteHttpExceptions: true });
+  } catch (err) {
+    return bad;
+  }
+  if (res.getResponseCode() !== 200) return bad;
+  let info;
+  try { info = JSON.parse(res.getContentText()); } catch (err) { return bad; }
+  if (!info || info.aud !== GOOGLE_CLIENT_ID) return bad;
+  if (info.iss !== 'accounts.google.com' && info.iss !== 'https://accounts.google.com') return bad;
+  if (!(info.email_verified === true || info.email_verified === 'true')) return bad;
+  if (!(Number(info.exp) * 1000 > Date.now())) return bad;
+  const email = String(info.email || '').trim().toLowerCase();
+  if (!email) return bad;
+  return { email: email };
+}
+
+function googleLogin(credential) {
+  const v = verifyGoogleToken(credential);
+  if (v.error) return { ok: false, error: v.error };
+  const u = findUserByEmail(v.email);
+  if (!u) return { ok: false, error: 'This Google account is not set up as a rep. Ask your manager to add your email in the Users tab.' };
+  if (u.active === 'locked') return { ok: false, error: 'Account locked after too many wrong passwords. Ask your manager to unlock it.' };
+  if (!isActive(u)) return { ok: false, error: 'This account is not active. Ask your manager.' };
+  // Same as a normal (non-temporary-password) sign-in: reuse the session so phone and tablet stay signed in
+  const token = u.token ? u.token : Utilities.getUuid();
+  u.sh.getRange(u.row, 10, 1, 3).setValues([[token, new Date(), 0]]);
+  return { ok: true, message: 'Welcome, ' + (u.name || u.user), user: u.user, token: token, mustChange: false,
     name: u.name, email: u.email, phone: u.phone, region: u.region };
 }
 

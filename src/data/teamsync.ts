@@ -25,7 +25,14 @@ const scriptUrl = () => AppPrefs.teamScriptUrl.get().trim() || CatalogConfig.TEA
 /** Requests whose answer we don't need to read: when the browser blocks the reply (CORS) we still deliver them. */
 const FIRE_AND_FORGET = new Set(['measurement', 'leads'])
 
+/** Request types that work without a session (the sign-in itself). Everything else needs a rep. */
+const PUBLIC_TYPES = new Set(['login', 'googleLogin'])
+
 async function request(body: TeamJson, readTimeoutMs = 20000): Promise<Reply> {
+  // Guests (and anyone signed out) never contact the team script, except to sign in.
+  if (!PUBLIC_TYPES.has(String(body.type)) && !AppPrefs.isSignedIn) {
+    return { result: { kind: 'failed', reason: 'Not signed in' }, json: null }
+  }
   const url = scriptUrl()
   if (!url) return { result: { kind: 'notConfigured' }, json: null }
   const payload: TeamJson = { ...body, key: AppPrefs.teamKey.get() }
@@ -79,6 +86,20 @@ export const TeamSync = {
       AppPrefs.setSession(String(j.user ?? user.trim()), String(j.token), mustChange, String(j.name ?? ''), String(j.email ?? ''), String(j.phone ?? ''))
       AppPrefs.setRegion(String(j.region ?? ''))
       return { kind: 'ok', mustChangePassword: mustChange }
+    }
+    if (r.result.kind === 'failed') return { kind: 'failed', reason: r.result.reason }
+    if (r.result.kind === 'notConfigured') return { kind: 'failed', reason: 'No team sheet link' }
+    return { kind: 'failed', reason: 'Unexpected answer from the team sheet' }
+  },
+
+  /** Signs a rep in with a Google ID token (from Google Identity Services). The script checks the email against the Users tab. */
+  async googleLogin(credential: string): Promise<LoginResult> {
+    const r = await request({ type: 'googleLogin', user: '', token: '', credential })
+    const j = r.json
+    if (r.result.kind === 'ok' && j && String(j.token ?? '') !== '' && String(j.user ?? '') !== '') {
+      AppPrefs.setSession(String(j.user), String(j.token), false, String(j.name ?? ''), String(j.email ?? ''), String(j.phone ?? ''))
+      AppPrefs.setRegion(String(j.region ?? ''))
+      return { kind: 'ok', mustChangePassword: false }
     }
     if (r.result.kind === 'failed') return { kind: 'failed', reason: r.result.reason }
     if (r.result.kind === 'notConfigured') return { kind: 'failed', reason: 'No team sheet link' }

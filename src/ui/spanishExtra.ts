@@ -26,4 +26,22 @@ export const SPANISH_EXTRA: Record<string, string> = {
   'RELOAD': 'RECARGAR',
   'A new version is ready.': 'Hay una nueva versión disponible.',
   'UPDATE': 'ACTUALIZAR',
+  // Google sign-in and guest mode
+  'OR': 'O',
+  'CONTINUE AS GUEST': 'CONTINUAR COMO INVITADO',
+  'Guests can browse the catalog, compare, scan products and measure speed. Leads, documents and Rep Prep need a rep sign-in.':
+    'Los invitados pueden ver el catálogo, comparar, escanear productos y medir la velocidad. Los contactos, los documentos y Rep Prep requieren iniciar sesión como representante.',
+  'Sign in to use this': 'Inicia sesión para usar esto',
+  'This part of the app is for Stylecraft sales reps. Guests can use the catalog, compare, scanner and speed analyzer.':
+    'Esta parte de la app es para los representantes de ventas de Stylecraft. Los invitados pueden usar el catálogo, comparar, el escáner y el analizador de velocidad.',
+  'Sign in to save readings': 'Inicia sesión para guardar lecturas',
+  'Guest mode': 'Modo invitado',
+  'Guest mode: sign in to use leads, documents and Rep Prep': 'Modo invitado: inicia sesión para usar contactos, documentos y Rep Prep',
+  'Sign in with your rep account to use leads, documents and Rep Prep.': 'Inicia sesión con tu cuenta de representante para usar contactos, documentos y Rep Prep.',
+  'Google sign-in is not set up yet': 'El inicio de sesión con Google aún no está configurado',
+  'This Google account is not set up as a rep. Ask your manager to add your email in the Users tab.':
+    'Esta cuenta de Google no está registrada como representante. Pide a tu gerente que agregue tu correo en la pestaña Users.',
+  'Google sign-in could not be verified. Please try again.': 'No se pudo verificar el inicio de sesión con Google. Inténtalo de nuevo.',
+  'Google sign-in failed. Please try again.': 'Falló el inicio de sesión con Google. Inténtalo de nuevo.',
+  'Not signed in': 'No has iniciado sesión',
 }

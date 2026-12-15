@@ -1,5 +1,5 @@
-import { ReactNode, useState } from 'react'
-import { AppPrefs } from '../data/prefs'
+import { ReactNode, useEffect, useRef, useState } from 'react'
+import { AppPrefs, CatalogConfig } from '../data/prefs'
 import { TeamSync } from '../data/teamsync'
 import { useStore } from '../data/store'
 import { assetUrl } from '../data/repository'
@@ -13,6 +13,54 @@ function friendly(reason: string): string {
   if (r.includes('unable to resolve host') || r.includes('failed to connect') || r.includes('timeout') || r.includes('no connection') || r.includes('failed to fetch') || r.includes('networkerror'))
     return tr('No internet. Connect to Wi-Fi or mobile data and try again.')
   return tr(reason)
+}
+
+// ---- Sign in with Google (Google Identity Services, loaded only on this screen) ----
+interface GisId {
+  initialize(cfg: { client_id: string; callback: (r: { credential?: string }) => void }): void
+  renderButton(el: HTMLElement, opts: Record<string, unknown>): void
+}
+const GIS_SRC = 'https://accounts.google.com/gsi/client'
+const gisId = (): GisId | undefined => (window as unknown as { google?: { accounts?: { id?: GisId } } }).google?.accounts?.id
+
+/** Loads the Google script once. Resolves false when offline or blocked (the button just stays hidden). */
+function loadGis(): Promise<boolean> {
+  if (gisId()) return Promise.resolve(true)
+  return new Promise(resolve => {
+    let el = document.querySelector<HTMLScriptElement>(`script[src="${GIS_SRC}"]`)
+    if (!el) { el = document.createElement('script'); el.src = GIS_SRC; el.async = true; document.head.appendChild(el) }
+    el.addEventListener('load', () => resolve(!!gisId()))
+    el.addEventListener('error', () => { el?.remove(); resolve(false) })
+  })
+}
+
+/** The official Google button. Renders nothing unless a Client ID is set and the Google script loaded. */
+function GoogleSignIn({ onCredential }: { onCredential: (credential: string) => void }) {
+  const clientId = CatalogConfig.GOOGLE_CLIENT_ID.trim()
+  const box = useRef<HTMLDivElement>(null)
+  const cb = useRef(onCredential)
+  cb.current = onCredential
+  const [ready, setReady] = useState(false)
+
+  useEffect(() => {
+    if (clientId === '') return
+    let dead = false
+    void loadGis().then(ok => { if (!dead && ok) setReady(true) }).catch(() => undefined)
+    return () => { dead = true }
+  }, [clientId])
+
+  useEffect(() => {
+    const id = gisId()
+    if (!ready || !id || !box.current) return
+    try {
+      id.initialize({ client_id: clientId, callback: r => { if (r.credential) cb.current(r.credential) } })
+      id.renderButton(box.current, { type: 'standard', theme: 'filled_black', size: 'large', text: 'signin_with', shape: 'pill', logo_alignment: 'left',
+        width: Math.min(400, Math.max(200, box.current.clientWidth || 280)), locale: AppPrefs.language.get() === 'es' ? 'es' : 'en' })
+    } catch { /* blocked or unsupported: leave the button out */ }
+  }, [ready, clientId])
+
+  if (clientId === '' || !ready) return null
+  return <div className="google-btn-wrap"><div ref={box} className="google-btn" /></div>
 }
 
 function AuthFrame({ title, subtitle, children }: { title: string; subtitle: string; children: ReactNode }) {
@@ -63,6 +111,14 @@ export function LoginScreen() {
     else setError(friendly(r.reason))
     setBusy(false)
   }
+  // Same flow as the password sign-in; the app switches screens by itself once the session is saved
+  const googleSignIn = async (credential: string) => {
+    if (busy) return
+    setBusy(true); setError(null)
+    const r = await TeamSync.googleLogin(credential)
+    if (r.kind !== 'ok') setError(friendly(r.reason))
+    setBusy(false)
+  }
 
   return (
     <AuthFrame title={t('SIGN IN')} subtitle={t('Use the user name and password from your manager.')}>
@@ -79,8 +135,14 @@ export function LoginScreen() {
           {busy ? <Spinner color="#fff" /> : t('SIGN IN')}
         </button>
       </form>
+      <GoogleSignIn onCredential={c => void googleSignIn(c)} />
       <div style={{ color: 'var(--muted)', fontSize: 12, textAlign: 'center', paddingTop: 14 }}>
         {t('The first sign-in needs internet. After that the app works offline too.')}
+      </div>
+      <div className="auth-divider"><span>{t('OR')}</span></div>
+      <button type="button" className="btn btn-outline btn-block" disabled={busy} onClick={() => AppPrefs.enterGuest()}>{t('CONTINUE AS GUEST')}</button>
+      <div style={{ color: 'var(--muted)', fontSize: 12, textAlign: 'center', paddingTop: 10 }}>
+        {t('Guests can browse the catalog, compare, scan products and measure speed. Leads, documents and Rep Prep need a rep sign-in.')}
       </div>
     </AuthFrame>
   )
