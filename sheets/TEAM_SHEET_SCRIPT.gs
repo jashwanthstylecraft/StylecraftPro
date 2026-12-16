@@ -26,7 +26,7 @@ const LEADS_TAB = 'Leads';
 // Leads go to a separate PRIVATE spreadsheet ("Stylecraft Vision Leads (private)"), because the catalog sheet
 // is shared publicly so phones can read it. Only people with access to this spreadsheet can see leads.
 const LEADS_SPREADSHEET_ID = '1dQSEZVc2ABrZqf7PW1bQ7gqqq2PIjcgQ1W06IgSX3aM';
-const LEAD_HEADERS = ['id', 'Date', 'Rep', 'Name', 'Shop', 'Phone', 'Email', 'City', 'Event', 'Interested in', 'Wants visit/demo', 'Notes', 'Title', 'Website', 'Badge #', 'Captured by', 'Status', 'Follow-up date', 'Last contact', 'Photo', 'Region'];
+const LEAD_HEADERS = ['id', 'Date', 'Rep', 'Name', 'Shop', 'Phone', 'Email', 'City', 'Event', 'Interested in', 'Wants visit/demo', 'Notes', 'Title', 'Website', 'Badge #', 'Captured by', 'Status', 'Follow-up date', 'Last contact', 'Photo', 'Region', 'Account', 'AppData'];
 const PHOTO_COL = 20;   // column T
 const PHOTO_PX = 60;   // photo size in the sheet (rows are 64 px tall)
 
@@ -59,9 +59,11 @@ function doPost(e) {
       if (body.type === 'measurement') return reply(saveMeasurement(body));
       if (body.type === 'crash') return reply(saveCrash(body, who));
       if (body.type === 'leads') {
-        (body.leads || []).forEach(l => { l.rep = who.name || l.rep; l.region = who.region || l.region || ''; });   // rep + region come from the account
-        return reply(saveLeads(body.leads || []));
+        (body.leads || []).forEach(l => { l.rep = who.name || who.user; l.region = who.region || l.region || ''; });   // rep + region come from the account, never from the phone
+        return reply(saveLeads(body.leads || [], who));
       }
+      // The signed-in rep's own leads (so a new phone or a cleared browser gets them back)
+      if (body.type === 'myLeads') return reply(myLeads(who));
       return reply({ ok: false, error: 'Unknown request' });
     } finally {
       lock.releaseLock();
@@ -111,7 +113,7 @@ function saveMeasurement(b) {
   return { ok: true, message: 'Saved to the catalog (row ' + row + ')' };
 }
 
-function saveLeads(leads) {
+function saveLeads(leads, who) {
   const ss = LEADS_SPREADSHEET_ID ? SpreadsheetApp.openById(LEADS_SPREADSHEET_ID) : SpreadsheetApp.getActive();
   let sh = ss.getSheetByName(LEADS_TAB);
   if (!sh) {
@@ -119,23 +121,34 @@ function saveLeads(leads) {
     sh.appendRow(LEAD_HEADERS);
     sh.getRange(1, 1, 1, LEAD_HEADERS.length).setFontWeight('bold');
     sh.setFrozenRows(1);
+    sh.hideColumns(LEAD_HEADERS.length);   // AppData is for the app only
   } else if (sh.getLastColumn() < LEAD_HEADERS.length) {
     // older Leads tab: add the newer column titles
     sh.getRange(1, 1, 1, LEAD_HEADERS.length).setValues([LEAD_HEADERS]).setFontWeight('bold');
+    sh.hideColumns(LEAD_HEADERS.length);
   }
+  const account = String(who && who.user || '').trim().toLowerCase();
+  const mine = [who && who.name, who && who.user].map(s => String(s || '').trim().toLowerCase()).filter(String);
   // id -> sheet row, so a lead edited on the phone updates its row instead of being skipped
   const ids = sh.getRange(1, 1, Math.max(sh.getLastRow(), 1), 1).getValues().map(r => String(r[0]).trim());
   const rowOf = {};
   ids.forEach((id, i) => { if (id) rowOf[id] = i + 1; });
   // keep text as text: a phone like "+1 555..." or notes starting with "=" would otherwise be read as a formula
   const txt = v => { const s = (v === undefined || v === null) ? '' : String(v); return /^[=+\-@]/.test(s) ? "'" + s : s; };
-  let added = 0, updated = 0, photos = 0;
+  let added = 0, updated = 0, photos = 0, skipped = 0;
   leads.forEach(l => {
     const id = String(l.id || '').trim();
     if (!id) return;
+    // A lead that already belongs to another rep is never overwritten
+    if (rowOf[id]) {
+      const own = sh.getRange(rowOf[id], 3, 1, 1).getValue(), acc = String(sh.getRange(rowOf[id], 22).getValue() || '').trim().toLowerCase();
+      const ownRep = String(own || '').trim().toLowerCase();
+      if (acc ? acc !== account : (ownRep && mine.indexOf(ownRep) < 0)) { skipped++; return; }
+    }
     const values = [id, l.date || '', txt(l.rep), txt(l.name), txt(l.shop), txt(l.phone), txt(l.email), txt(l.city), txt(l.event),
       txt(l.products), l.wantsVisit || '', txt(l.notes), txt(l.title), txt(l.website), txt(l.badgeId), txt(l.source),
-      txt(l.status), txt(l.followUp), txt(l.lastContact), '', txt(l.region)];   // column T (photo) stays empty text
+      txt(l.status), txt(l.followUp), txt(l.lastContact), '', txt(l.region),   // column T (photo) stays empty text
+      account, JSON.stringify({ p: l.productIds || [], t: Number(l.ts) || 0, f: Number(l.followUpMs) || 0, l: Number(l.lastContactMs) || 0 })];
     if (rowOf[id]) {
       sh.getRange(rowOf[id], 1, 1, values.length).setValues([values]);
       updated++;
@@ -146,7 +159,33 @@ function saveLeads(leads) {
     }
     if (l.photo) { putPhoto(sh, rowOf[id], id, l.photo); photos++; }
   });
-  return { ok: true, message: added + ' lead(s) added' + (updated ? ', ' + updated + ' updated' : '') + ' in the Leads tab' + (photos ? ' (' + photos + ' photo' + (photos > 1 ? 's' : '') + ')' : '') };
+  return { ok: true, message: added + ' lead(s) added' + (updated ? ', ' + updated + ' updated' : '') + (skipped ? ', ' + skipped + ' skipped (belong to another rep)' : '') + ' in the Leads tab' + (photos ? ' (' + photos + ' photo' + (photos > 1 ? 's' : '') + ')' : '') };
+}
+
+/** The signed-in rep's own leads: rows whose Account is theirs (older rows without an Account match by the rep's name). */
+function myLeads(who) {
+  const ss = LEADS_SPREADSHEET_ID ? SpreadsheetApp.openById(LEADS_SPREADSHEET_ID) : SpreadsheetApp.getActive();
+  const sh = ss.getSheetByName(LEADS_TAB);
+  if (!sh || sh.getLastRow() < 2) return { ok: true, message: '0 leads', leads: [] };
+  const account = String(who.user || '').trim().toLowerCase();
+  const names = [who.name, who.user].map(s => String(s || '').trim().toLowerCase()).filter(String);
+  const v = sh.getRange(2, 1, sh.getLastRow() - 1, LEAD_HEADERS.length).getValues();
+  const ms = x => (x instanceof Date) ? x.getTime() : 0;
+  const s = x => (x instanceof Date) ? '' : String(x === undefined || x === null ? '' : x);
+  const out = [];
+  v.forEach(r => {
+    const id = String(r[0] || '').trim();
+    if (!id) return;
+    const acc = String(r[21] || '').trim().toLowerCase();
+    if (acc ? acc !== account : names.indexOf(String(r[2] || '').trim().toLowerCase()) < 0) return;
+    let data = {};
+    try { data = JSON.parse(String(r[22] || '{}')) || {}; } catch (e) { data = {}; }
+    out.push({ id: id, name: s(r[3]), shop: s(r[4]), phone: s(r[5]), email: s(r[6]), city: s(r[7]), event: s(r[8]),
+      productIds: data.p || [], wantsVisit: String(r[10]).toLowerCase() === 'yes', notes: s(r[11]), title: s(r[12]), website: s(r[13]),
+      badgeId: s(r[14]), source: s(r[15]), status: s(r[16]) || 'New',
+      timestamp: Number(data.t) || ms(r[1]) || Date.now(), followUpAt: Number(data.f) || ms(r[17]), lastContactAt: Number(data.l) || ms(r[18]), sent: true });
+  });
+  return { ok: true, message: out.length + ' leads', leads: out };
 }
 
 // Puts the lead's profile photo in column T of its row, replacing an older photo of the same lead.

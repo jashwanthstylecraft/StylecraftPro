@@ -196,7 +196,8 @@ function useBoot() {
   useEffect(() => {
     if (!signedIn) return
     const sync = () => {
-      void LeadStore.syncPending(ProductRepository.products.get(), TeamSync.sendLeads)
+      // send what is waiting first, then bring back this rep's leads from the sheet (new phone / cleared browser)
+      void LeadStore.syncPending(ProductRepository.products.get(), TeamSync.sendLeads).then(() => LeadStore.restoreFromSheet(TeamSync.fetchMyLeads))
       // a crash saved by the error screen is reported once, then forgotten
       try {
         const raw = localStorage.getItem('last_crash')

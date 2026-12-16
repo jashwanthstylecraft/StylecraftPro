@@ -1,6 +1,6 @@
 import { AppPrefs, CatalogConfig } from './prefs'
 import { Product, displayName } from './product'
-import { Lead, LeadStore } from './leads'
+import { Lead, LeadStore, leadFromJson } from './leads'
 import { fmtDate, fmtDateTime } from './format'
 
 /**
@@ -146,6 +146,14 @@ export const TeamSync = {
     return (await post({ type: 'crash', ...report, ua: navigator.userAgent })).kind === 'ok'
   },
 
+  /** The signed-in rep's own leads from the Leads tab (null when offline or the script has no `myLeads` yet). */
+  async fetchMyLeads(): Promise<Lead[] | null> {
+    const r = await request({ type: 'myLeads' }, 45000)
+    const list = r.json?.leads
+    if (r.result.kind !== 'ok' || !Array.isArray(list)) return null
+    return list.map(o => leadFromJson(o as Record<string, unknown>)).filter(l => l.name !== '')
+  },
+
   /** Adds leads to the "Leads" tab (created automatically). Leads already sent are skipped by the script. */
   async sendLeads(leads: Lead[], products: Product[]): Promise<TeamResult> {
     const byId = new Map(products.map(p => [p.id, p]))
@@ -158,6 +166,8 @@ export const TeamSync = {
         title: l.title ?? '', website: l.website ?? '', badgeId: l.badgeId ?? '', source: l.source ?? '',
         status: l.status, followUp: l.followUpAt ? fmtDateTime(l.followUpAt) : '', lastContact: l.lastContactAt ? fmtDateTime(l.lastContactAt) : '',
         region: AppPrefs.region.get(),
+        // Raw values so the lead can be restored exactly on another phone (the script stores them in a hidden column)
+        productIds: l.productIds, ts: l.timestamp, followUpMs: l.followUpAt ?? 0, lastContactMs: l.lastContactAt ?? 0,
       }
       const photo = await LeadStore.photoForUpload(l)
       if (photo) o.photo = photo

@@ -1,6 +1,7 @@
 import { Store, ls, idb, useStore } from './store'
 import { Product, displayName } from './product'
 import { csvQuote, fmtDateTime, uuid } from './format'
+import { AppPrefs } from './prefs'
 
 export const LeadStatus = {
   NEW: 'New',
@@ -73,16 +74,33 @@ export function leadFromJson(o: Record<string, unknown>): Lead {
   }
 }
 
-const KEY = 'leads'
+// Leads belong to the signed-in account: every account has its own list on this device ('leads:<user>'),
+// so two reps sharing a phone never see each other's leads, and signing out hides them.
+const LEGACY_KEY = 'leads'
+const keyOf = (user: string) => 'leads:' + user.trim().toLowerCase()
+const deletedKeyOf = (user: string) => 'leads_deleted:' + user.trim().toLowerCase()
+let account = ''
 let syncing = false
-function load(): Lead[] {
-  try { const a = JSON.parse(ls.get(KEY) ?? '[]'); return Array.isArray(a) ? a.map(leadFromJson) : [] } catch { return [] }
+let restoring = false
+
+function load(user: string): Lead[] {
+  if (!user) return []
+  // Leads saved before accounts existed go to the first account that signs in afterwards.
+  const legacy = ls.get(LEGACY_KEY)
+  if (legacy !== null) {
+    if (ls.get(keyOf(user)) === null) ls.set(keyOf(user), legacy)
+    ls.remove(LEGACY_KEY)
+  }
+  try { const a = JSON.parse(ls.get(keyOf(user)) ?? '[]'); return Array.isArray(a) ? a.map(leadFromJson) : [] } catch { return [] }
+}
+function deletedIds(user: string): Set<string> {
+  try { const a = JSON.parse(ls.get(deletedKeyOf(user)) ?? '[]'); return new Set(Array.isArray(a) ? a.map(String) : []) } catch { return new Set() }
 }
 
 interface PhotoRec { blob: Blob; modified: number }
 const photoKey = (id: string) => 'lead_photo:' + id
 
-function persist() { ls.set(KEY, JSON.stringify(LeadStore.all.get().map(leadToJson))) }
+function persist() { if (account) ls.set(keyOf(account), JSON.stringify(LeadStore.all.get().map(leadToJson))) }
 
 /** Reads an image blob, crops it to a centered square and scales it. */
 async function squareJpeg(blob: Blob, side: number, quality: number): Promise<Blob | null> {
@@ -105,10 +123,23 @@ const blobToBase64 = (b: Blob) => new Promise<string>((resolve, reject) => {
 
 /** Leads saved in this browser (localStorage); profile photos live in IndexedDB. */
 export const LeadStore = {
-  all: new Store<Lead[]>(load()),
+  all: new Store<Lead[]>([]),
+
+  /** Loads the leads of this account (empty list when nobody is signed in). Called automatically on sign-in / sign-out. */
+  switchAccount(user: string) {
+    const u = user.trim()
+    if (u.toLowerCase() === account.toLowerCase() && account) return
+    account = u
+    LeadStore.all.set(load(u))
+  },
+  get account() { return account },
 
   save(lead: Lead) { LeadStore.all.set([...LeadStore.all.get().filter(l => l.id !== lead.id), lead]); persist() },
-  remove(lead: Lead) { LeadStore.all.set(LeadStore.all.get().filter(l => l.id !== lead.id)); persist(); void idb.remove(photoKey(lead.id)) },
+  remove(lead: Lead) {
+    LeadStore.all.set(LeadStore.all.get().filter(l => l.id !== lead.id)); persist(); void idb.remove(photoKey(lead.id))
+    // remember it, so restoring from the sheet does not bring a deleted lead back
+    if (account) { const d = deletedIds(account); d.add(lead.id); ls.set(deletedKeyOf(account), JSON.stringify([...d])) }
+  },
   findById(id: string): Lead | undefined { return LeadStore.all.get().find(l => l.id === id) },
 
   /** Saves a profile photo (any image blob) as a 640 px JPEG. */
@@ -151,6 +182,26 @@ export const LeadStore = {
     } catch { return 0 } finally { syncing = false }
   },
 
+  /**
+   * Gets this rep's leads from the team sheet (new phone, cleared browser, second device) and adds the ones missing here.
+   * Silent; leads deleted on this device are not brought back. Returns how many were added.
+   */
+  async restoreFromSheet(fetchMine: () => Promise<Lead[] | null>): Promise<number> {
+    if (restoring || !account || (typeof navigator !== 'undefined' && navigator.onLine === false)) return 0
+    const who = account
+    restoring = true
+    try {
+      const remote = await fetchMine()
+      if (!remote || account !== who) return 0
+      const have = new Set(LeadStore.all.get().map(l => l.id))
+      const gone = deletedIds(who)
+      const add = remote.filter(l => !have.has(l.id) && !gone.has(l.id))
+      if (!add.length) return 0
+      LeadStore.all.set([...LeadStore.all.get(), ...add]); persist()
+      return add.length
+    } catch { return 0 } finally { restoring = false }
+  },
+
   /** A small JPEG (base64, 160 px) of the profile photo for the sheet, only if it changed since the last upload. */
   async photoForUpload(lead: Lead): Promise<string | null> {
     const r = await idb.get<PhotoRec>(photoKey(lead.id))
@@ -176,5 +227,9 @@ export const LeadStore = {
   },
 }
 type Collection = Iterable<string>
+
+// Follow the signed-in account automatically.
+LeadStore.switchAccount(AppPrefs.sessionUser.get())
+AppPrefs.sessionUser.subscribe(() => LeadStore.switchAccount(AppPrefs.sessionUser.get()))
 
 export const useLeads = () => useStore(LeadStore.all)
