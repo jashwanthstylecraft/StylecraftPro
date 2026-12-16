@@ -1,6 +1,6 @@
 import { Store } from '../data/store'
 import {
-  AnalysisResult, AudioAnalyzer, FRAME_SIZE, FftAnalyzer, StableReading, clipperLabels, clipperRpm, dryerRpm, micLevelOf, toPcm16Scale,
+  AnalysisResult, AudioAnalyzer, FRAME_SIZE, FftAnalyzer, ToneLock, clipperLabels, clipperRpm, dryerRpm, micLevelOf, rmsOf, toPcm16Scale,
   ClipperHealth, ClipperQuality,
 } from './dsp'
 
@@ -63,8 +63,9 @@ class AnalyzerEngine {
   /** Each start gets a new token; an old capture stops as soon as the token changes. */
   private activeToken = 0
   private session: Session | null = null
-  /** UnifiedViewModel.stable(): a reading is shown once 3 of the last 5 agree. */
-  private recent = new StableReading()
+  /** Only a steady machine tone is shown: the same pitch at a steady level for ~0.75 s. Voices and room noise never lock. */
+  private recent = new ToneLock()
+  private lastSnr = 0
   // Created per start() with the real sample rate of the browser's audio context.
   private clipperAnalyzer = new AudioAnalyzer(44100)
   private dryerAnalyzer = new FftAnalyzer(48000)
@@ -173,7 +174,8 @@ class AnalyzerEngine {
     }
     const mode = this.state.get().mode
     const token = ++this.activeToken
-    this.recent.clear()
+    this.recent = new ToneLock({ tolerance: mode === 'CLIPPER' ? 0.02 : 0.03 })
+    this.lastSnr = 0
     // The tool/dryer must be off while the room noise is measured (start()).
     const checking: ClipperHealth = mode === 'CLIPPER' ? 'CHECKING ROOM NOISE: KEEP THE TOOL OFF' : 'CHECKING ROOM NOISE: KEEP THE DRYER OFF'
     this.patch({ isRunning: true, displayedValue: 0, status: checking, clipperHealth: checking, clipperQuality: 'None' })
@@ -255,41 +257,40 @@ class AnalyzerEngine {
       this.processClipperData(this.clipperAnalyzer.estimateFrequency(samples))
     } else {
       const [hz, q] = this.dryerAnalyzer.findPrincipalFrequency(samples)
-      this.processDryerData(hz, q)
+      this.processDryerData(hz, q, rmsOf(samples))
     }
   }
 
-  /** UnifiedViewModel.processClipperData */
+  /** UnifiedViewModel.processClipperData, with a steady-tone lock: nothing is shown until the motor pitch is locked. */
   private processClipperData(r: AnalysisResult) {
-    const cur = this.state.get()
-    if (r.frequency > 0) {
-      const steady = this.recent.push(clipperRpm(r.frequency))
-      const { health, strength } = clipperLabels(r.snrDb, steady !== null)
-      this.patch({ displayedValue: steady ?? cur.displayedValue, clipperHealth: health, clipperQuality: strength })
+    if (r.frequency > 0) this.lastSnr = r.snrDb
+    const locked = this.recent.push(r.frequency, r.rms)
+    if (locked !== null) {
+      const { health, strength } = clipperLabels(this.lastSnr, true)
+      this.patch({ displayedValue: clipperRpm(locked), clipperHealth: health, clipperQuality: strength })
       return
     }
-    this.recent.forgetOne()
+    // Not a steady tool tone (silence, talking, other noise): show nothing.
     this.patch({
-      displayedValue: r.noisy ? cur.displayedValue : 0,
-      clipperHealth: r.noisy ? 'TOO NOISY' : 'Waiting',
-      clipperQuality: r.noisy ? 'Weak' : 'None',
+      displayedValue: 0,
+      clipperHealth: r.frequency > 0 ? 'HOLD STEADY' : r.noisy ? 'TOO NOISY' : 'Waiting',
+      clipperQuality: 'None',
     })
   }
 
-  /** UnifiedViewModel.processDryerData */
-  private processDryerData(hz: number, quality: number) {
-    if (hz <= 0) {
-      this.recent.forgetOne()
-      this.patch({ status: 'TOO NOISY', dryerSignalQuality: 0 })
+  /** UnifiedViewModel.processDryerData, with the same steady-tone lock. */
+  private processDryerData(hz: number, quality: number, level: number) {
+    const cur = this.state.get()
+    const locked = this.recent.push(hz, level)
+    if (locked === null) {
+      this.patch({ displayedValue: 0, status: hz > 0 ? 'HOLD STEADY' : 'TOO NOISY', dryerSignalQuality: 0 })
       return
     }
-    const cur = this.state.get()
-    const steady = this.recent.push(dryerRpm(hz, cur.dryerBladeCount))
     this.patch({
-      displayedValue: steady ?? cur.displayedValue,
-      status: steady === null ? 'HOLD STEADY' : 'LISTENING...',
+      displayedValue: dryerRpm(locked, cur.dryerBladeCount),
+      status: 'LISTENING...',
       dryerSignalQuality: quality,
-      lastHz: hz,
+      lastHz: locked,
     })
   }
 }

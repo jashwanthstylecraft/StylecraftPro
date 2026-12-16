@@ -368,6 +368,94 @@ export class StableReading {
   }
 }
 
+/** RMS of the mean-removed frame (used to check that the level of a tone stays steady). */
+export function rmsOf(samples: ArrayLike<number>): number {
+  const n = samples.length
+  if (!n) return 0
+  let sum = 0
+  for (let i = 0; i < n; i++) sum += samples[i]
+  const mean = sum / n
+  let sq = 0
+  for (let i = 0; i < n; i++) { const d = samples[i] - mean; sq += d * d }
+  return Math.sqrt(sq / n)
+}
+
+export interface ToneLockOptions {
+  /** Consecutive frames the pitch must hold before it is accepted (a frame is about 0.19 s). */
+  frames?: number
+  /** Allowed pitch wobble inside the window, as a fraction of the pitch (0.02 = 2%). */
+  tolerance?: number
+  /** Loudest / quietest frame in the window must stay within this ratio (speech pulses, a motor does not). */
+  levelRatio?: number
+  /** Frames without a matching pitch that a lock survives (a short dropout) before it is released. */
+  maxMisses?: number
+}
+
+/**
+ * Accepts a pitch only when it is a steady machine tone: the same pitch (within `tolerance`) at a steady loudness
+ * for `frames` frames in a row. Voices glide in pitch and pulse in loudness, so they never lock; room noise has no
+ * pitch at all. Once locked, a short dropout is tolerated, then the lock is released and the reading goes to zero.
+ */
+export class ToneLock {
+  private readonly frames: number
+  private readonly tolerance: number
+  private readonly levelRatio: number
+  private readonly maxMisses: number
+  private hist: { hz: number; level: number }[] = []
+  private lockedHz: number | null = null
+  private misses = 0
+
+  constructor(o: ToneLockOptions = {}) {
+    this.frames = o.frames ?? 4
+    this.tolerance = o.tolerance ?? 0.02
+    this.levelRatio = o.levelRatio ?? 2.2
+    this.maxMisses = o.maxMisses ?? 2
+  }
+
+  get locked(): boolean { return this.lockedHz !== null }
+
+  clear() { this.hist = []; this.lockedHz = null; this.misses = 0 }
+
+  private median(): number {
+    const v = this.hist.map(h => h.hz).sort((a, b) => a - b)
+    return v[Math.trunc(v.length / 2)]
+  }
+
+  private miss(): number | null {
+    if (this.lockedHz === null) { this.hist = []; return null }
+    if (++this.misses > this.maxMisses) { this.clear(); return null }
+    return this.lockedHz
+  }
+
+  /** `hz` is 0 when the frame had no usable pitch. Returns the locked pitch in Hz, or null. */
+  push(hz: number, level: number): number | null {
+    if (!(hz > 0)) return this.miss()
+
+    if (this.lockedHz !== null) {
+      // Follow a slowly changing motor, but a sudden jump (a voice, an octave flip) counts as a miss.
+      if (Math.abs(hz - this.lockedHz) > this.lockedHz * this.tolerance * 2) return this.miss()
+      this.misses = 0
+      this.hist.push({ hz, level })
+      while (this.hist.length > this.frames) this.hist.shift()
+      this.lockedHz = this.median()
+      return this.lockedHz
+    }
+
+    if (this.hist.length && Math.abs(hz - this.median()) > this.median() * this.tolerance) this.hist = []
+    this.hist.push({ hz, level })
+    if (this.hist.length < this.frames) return null
+    while (this.hist.length > this.frames) this.hist.shift()
+
+    const levels = this.hist.map(h => h.level)
+    const lo = Math.min(...levels)
+    const hi = Math.max(...levels)
+    if (!(lo > 0) || hi / lo > this.levelRatio) { this.hist.shift(); return null }
+    this.lockedHz = this.median()
+    this.misses = 0
+    return this.lockedHz
+  }
+}
+
 /** Frequency (Hz) of the clipper motor -> RPM, as the Kotlin did: (hz * 60) truncated. */
 export const clipperRpm = (hz: number) => Math.trunc(hz * 60)
 /** Dryer: fan blade frequency -> RPM. */

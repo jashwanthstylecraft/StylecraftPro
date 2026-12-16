@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  AudioAnalyzer, Biquad, FRAME_SIZE, FftAnalyzer, StableReading, clipperLabels, clipperRpm, dryerRpm, micLevelOf, toPcm16Scale,
+  AudioAnalyzer, Biquad, FRAME_SIZE, FftAnalyzer, StableReading, ToneLock, clipperLabels, clipperRpm, dryerRpm, micLevelOf, rmsOf, toPcm16Scale,
 } from '../src/audio/dsp'
 
 // Synthetic sound: a sine wave (optionally with noise) as one analysis frame.
@@ -153,5 +153,105 @@ describe('stable() / labels / mic level', () => {
     const mid = tone(150, 44100, 0.01) // about -37 dBFS rms
     expect(micLevelOf(mid)).toBeGreaterThan(0.4)
     expect(micLevelOf(mid)).toBeLessThan(0.7)
+  })
+})
+
+
+// ---- Only the product's motor counts: voices, talking and room noise must never show a speed ----
+
+/** A motor: steady fundamental plus harmonics, slightly different phase every frame. */
+function motorFrame(hz: number, sr: number, k: number, amp = 0.2) {
+  const rand = rng(100 + k)
+  const f = new Float32Array(FRAME_SIZE)
+  const t0 = k * FRAME_SIZE
+  for (let i = 0; i < FRAME_SIZE; i++) {
+    const t = (t0 + i) / sr
+    f[i] = amp * (Math.sin(2 * Math.PI * hz * t) + 0.5 * Math.sin(2 * Math.PI * 2 * hz * t) + 0.25 * Math.sin(2 * Math.PI * 3 * hz * t)) + 0.01 * rand()
+  }
+  return toPcm16Scale(f)
+}
+/** Speech-like: a pitch that glides from word to word, harmonics, and a loudness that pulses like syllables. */
+function voiceFrame(k: number, sr: number) {
+  const rand = rng(500 + k)
+  const f = new Float32Array(FRAME_SIZE)
+  const base = 105 + 22 * Math.sin(k * 1.3) + 9 * k % 17
+  const level = [0.25, 0.04, 0.2, 0.02, 0.3, 0.05, 0.22, 0.03][k % 8]
+  let phase = 0
+  for (let i = 0; i < FRAME_SIZE; i++) {
+    const t = i / sr
+    const hz = base * (1 + 0.12 * Math.sin(2 * Math.PI * 3 * t + k))
+    phase += (2 * Math.PI * hz) / sr
+    f[i] = level * (Math.sin(phase) + 0.6 * Math.sin(2 * phase) + 0.4 * Math.sin(3 * phase) + 0.3 * Math.sin(5 * phase)) + 0.01 * rand()
+  }
+  return toPcm16Scale(f)
+}
+
+/** Runs frames through the analyzer + lock exactly like the engine and returns the locked pitch per frame. */
+function run(frames: Float64Array[], sr: number, opts = {}) {
+  const a = new AudioAnalyzer(sr)
+  const lock = new ToneLock(opts)
+  return frames.map(fr => {
+    const r = a.estimateFrequency(fr)
+    return lock.push(r.frequency, r.rms)
+  })
+}
+
+describe('steady-tone lock (ToneLock)', () => {
+  const sr = 44100
+
+  it('a steady 120 Hz motor locks within about 4 frames and reads 7200 RPM', () => {
+    const out = run(Array.from({ length: 10 }, (_, k) => motorFrame(120, sr, k)), sr)
+    expect(out.slice(0, 3).every(v => v === null)).toBe(true)
+    const last = out[out.length - 1]!
+    expect(clipperRpm(last)).toBeGreaterThan(7200 * 0.99)
+    expect(clipperRpm(last)).toBeLessThan(7200 * 1.01)
+  })
+
+  it('talking never produces a reading', () => {
+    const out = run(Array.from({ length: 40 }, (_, k) => voiceFrame(k, sr)), sr)
+    expect(out.every(v => v === null)).toBe(true)
+  })
+
+  it('silence and plain room noise never produce a reading', () => {
+    const quiet = run(Array.from({ length: 12 }, () => tone(0, sr, 0, 0.002)), sr)
+    const hiss = run(Array.from({ length: 12 }, (_, k) => noise(sr, 0.1, 10 + k)), sr)
+    expect(quiet.every(v => v === null)).toBe(true)
+    expect(hiss.every(v => v === null)).toBe(true)
+  })
+
+  it('a motor is still read when someone talks over it only briefly, and released once it stops', () => {
+    const frames = [
+      ...Array.from({ length: 8 }, (_, k) => motorFrame(150, sr, k)),
+      ...Array.from({ length: 8 }, () => tone(0, sr, 0, 0.002)),
+    ]
+    const out = run(frames, sr)
+    expect(out[7]).not.toBeNull()
+    expect(out[15]).toBeNull()
+  })
+
+  it('does not lock onto a pitch that keeps moving, even if every frame has a clear tone', () => {
+    const lock = new ToneLock()
+    const seq = [100, 110, 121, 133, 146, 160, 176, 190]
+    expect(seq.map(hz => lock.push(hz, 100)).every(v => v === null)).toBe(true)
+  })
+
+  it('does not lock when the loudness pulses like syllables, even at one pitch', () => {
+    const lock = new ToneLock()
+    const levels = [100, 20, 90, 15, 110, 25, 95, 18]
+    expect(levels.map(l => lock.push(130, l)).every(v => v === null)).toBe(true)
+  })
+
+  it('survives a short dropout, then releases the lock', () => {
+    const lock = new ToneLock()
+    for (let i = 0; i < 4; i++) lock.push(140, 100)
+    expect(lock.push(0, 0)).toBe(140)
+    expect(lock.push(0, 0)).toBe(140)
+    expect(lock.push(0, 0)).toBeNull()
+    expect(lock.locked).toBe(false)
+  })
+
+  it('rmsOf measures the level of a frame without its DC offset', () => {
+    expect(rmsOf(new Float64Array(100).fill(500))).toBe(0)
+    expect(rmsOf(new Float64Array([100, -100, 100, -100]))).toBeCloseTo(100)
   })
 })
