@@ -85,6 +85,7 @@ export const TeamSync = {
       const mustChange = j.mustChange === true
       AppPrefs.setSession(String(j.user ?? user.trim()), String(j.token), mustChange, String(j.name ?? ''), String(j.email ?? ''), String(j.phone ?? ''))
       AppPrefs.setRegion(String(j.region ?? ''))
+      AppPrefs.setRole(String(j.role ?? ''))
       return { kind: 'ok', mustChangePassword: mustChange }
     }
     if (r.result.kind === 'failed') return { kind: 'failed', reason: r.result.reason }
@@ -99,6 +100,7 @@ export const TeamSync = {
     if (r.result.kind === 'ok' && j && String(j.token ?? '') !== '' && String(j.user ?? '') !== '') {
       AppPrefs.setSession(String(j.user), String(j.token), false, String(j.name ?? ''), String(j.email ?? ''), String(j.phone ?? ''))
       AppPrefs.setRegion(String(j.region ?? ''))
+      AppPrefs.setRole(String(j.role ?? ''))
       return { kind: 'ok', mustChangePassword: false }
     }
     if (r.result.kind === 'failed') return { kind: 'failed', reason: r.result.reason }
@@ -117,6 +119,7 @@ export const TeamSync = {
   async checkSession(): Promise<TeamResult> {
     const r = await request({ type: 'session' })
     if (r.result.kind === 'ok' && r.json && 'region' in r.json) AppPrefs.setRegion(String(r.json.region ?? ''))
+    if (r.result.kind === 'ok' && r.json && 'region' in r.json) AppPrefs.setRole(String(r.json.role ?? ''))
     return r.result
   },
 

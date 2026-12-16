@@ -1,3 +1,4 @@
+import { useAccess } from '../data/access'
 import { CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
 import { Product } from '../data/product'
 import { CertMarks, DocInfo, DocsRepository, certIsEmpty, docExtension, useCerts, useDocs } from '../data/docs'
@@ -21,10 +22,11 @@ interface CardProps { product: Product; className?: string; style?: CSSPropertie
  * Solid badge = certificate on file; outlined "tested" badge = test report only (certificate not on file yet).
  */
 export function CertificationsCard({ product, className, style }: CardProps) {
+  const { canSeeCerts } = useAccess()
   const all = useCerts()
   const region = usePref('region')
   const mine = useMemo(() => CertMarks.marksForRegion(region), [region])
-  if (!isOwnBrand(product)) return null
+  if (!canSeeCerts || !isOwnBrand(product)) return null
   const certs = all[product.id] ?? { certified: [], tested: [] }
   const empty = certIsEmpty(certs)
   const ok = [...certs.certified, ...certs.tested].some(m => mine.has(m))
@@ -93,7 +95,11 @@ interface Viewing { doc: DocInfo; blob: Blob; url: string; fileName: string }
 /** IB, TDS, battery SDS, certificates and test reports for this product. Tap to open; share icon only where allowed. */
 export function DocumentsCard({ product, className, style }: CardProps) {
   const all = useDocs()
-  const docs = useMemo(() => all.filter(d => d.products.includes(product.id)), [all, product.id])
+  const { canSeeCerts } = useAccess()
+  // Roles without certification access (Role = sales) also don't get certificates or test reports in the document list.
+  const docs = useMemo(
+    () => all.filter(d => d.products.includes(product.id) && (canSeeCerts || (d.type !== 'Certificate' && d.type !== 'Test report'))),
+    [all, product.id, canSeeCerts])
   const [busyId, setBusyId] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [viewing, setViewing] = useState<Viewing | null>(null)

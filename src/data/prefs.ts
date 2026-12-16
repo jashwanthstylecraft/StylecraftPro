@@ -49,6 +49,8 @@ export const AppPrefs = {
   mustChangePassword: new Store<boolean>(bool('session_must_change')),
   /** Sales region of the signed-in rep (from the Users tab), e.g. "USA - Southeast" or "South America". */
   region: new Store<string>(str('region')),
+  /** Role from the Users tab (column N). "sales" = no certifications. Empty = full rep access. */
+  role: new Store<string>(str('role')),
   favorites: new Store<string[]>(loadFavorites()),
   /** True when the user chose "Continue as guest" (no sign-in; the team sheet is never contacted). */
   guest: new Store<boolean>(bool('guest')),
@@ -56,6 +58,10 @@ export const AppPrefs = {
   setRegion(value: string | null | undefined) {
     const v = value?.trim() ?? ''
     AppPrefs.region.set(v); save('region', v)
+  },
+  setRole(value: string | null | undefined) {
+    const v = value?.trim().toLowerCase() ?? ''
+    AppPrefs.role.set(v); save('role', v)
   },
   get isSignedIn() { return AppPrefs.sessionUser.get() !== '' && AppPrefs.sessionToken.get() !== '' },
 
@@ -74,6 +80,7 @@ export const AppPrefs = {
   clearSession() {
     AppPrefs.sessionUser.set(''); AppPrefs.sessionToken.set(''); AppPrefs.mustChangePassword.set(false)
     ls.remove(P + 'session_user'); ls.remove(P + 'session_token'); ls.remove(P + 'session_must_change')
+    AppPrefs.role.set(''); ls.remove(P + 'role')
   },
   setLanguage(code: string) { AppPrefs.language.set(code); save('language', code) },
   setCatalogUrl(url: string) { AppPrefs.catalogUrl.set(url.trim()); save('catalog_url', url.trim()) },
@@ -123,7 +130,7 @@ export const AppPrefs = {
 
 /** Hook for any pref store: `const lang = usePref('language')`. */
 type PrefKey = 'language' | 'catalogUrl' | 'accessoriesUrl' | 'teamScriptUrl' | 'teamKey' | 'repName' | 'repEmail' | 'repPhone' |
-  'lastEvent' | 'sessionUser' | 'sessionToken' | 'mustChangePassword' | 'region' | 'favorites' | 'guest'
+  'lastEvent' | 'sessionUser' | 'sessionToken' | 'mustChangePassword' | 'region' | 'role' | 'favorites' | 'guest'
 type PrefValue<K extends PrefKey> = typeof AppPrefs[K] extends Store<infer T> ? T : never
 export function usePref<K extends PrefKey>(key: K): PrefValue<K> {
   return useStore(AppPrefs[key] as unknown as Store<PrefValue<K>>)

@@ -38,7 +38,7 @@ function doPost(e) {
     if (body.type === 'docs' || body.type === 'docFile') {
       const who = checkUser(body.user, body.token);
       if (!who.ok) return reply(who);
-      return reply(body.type === 'docs' ? listDocs() : docFile(body.id));
+      return reply(body.type === 'docs' ? listDocs(who.role) : docFile(body.id, who.role));
     }
     const lock = LockService.getScriptLock();
     lock.waitLock(20000);
@@ -54,7 +54,7 @@ function doPost(e) {
       // Everything else needs a signed-in, active rep
       const who = checkUser(body.user, body.token);
       if (!who.ok) return reply(who);
-      if (body.type === 'session') return reply({ ok: true, message: 'Signed in as ' + who.name, region: who.region || '' });
+      if (body.type === 'session') return reply({ ok: true, message: 'Signed in as ' + who.name, region: who.region || '', role: who.role || '' });
       if (body.type === 'changePassword') return reply(changePassword(who, body.password, body.newPassword));
       if (body.type === 'measurement') return reply(saveMeasurement(body));
       if (body.type === 'crash') return reply(saveCrash(body, who));
@@ -178,7 +178,7 @@ function putPhoto(sh, row, id, base64) {
 // ---------------------------------------------------------------------------------------------
 const USERS_TAB = 'Users';
 const USER_HEADERS = ['Username', 'Full name', 'Email', 'Phone', 'Temporary password', 'Active',
-  'Must change password', 'Password hash', 'Salt', 'Session token', 'Last sign-in', 'Failed attempts', 'Region'];
+  'Must change password', 'Password hash', 'Salt', 'Session token', 'Last sign-in', 'Failed attempts', 'Region', 'Role'];
 const MAX_FAILED = 10;
 
 function usersSheet() {
@@ -204,7 +204,7 @@ function findUser(name) {
         sh: sh, row: r + 1, user: String(v[0]).trim(), name: String(v[1] || '').trim(), email: String(v[2] || '').trim(),
         phone: String(v[3] || '').trim(), temp: String(v[4] || ''), active: String(v[5] || '').trim().toLowerCase(),
         mustChange: String(v[6] || '').trim().toLowerCase() === 'yes', hash: String(v[7] || ''), salt: String(v[8] || ''),
-        token: String(v[9] || ''), failed: Number(v[11]) || 0, region: String(v[12] || '').trim()
+        token: String(v[9] || ''), failed: Number(v[11]) || 0, region: String(v[12] || '').trim(), role: String(v[13] || '').trim().toLowerCase()
       };
     }
   }
@@ -241,7 +241,7 @@ function login(user, password) {
   u.sh.getRange(u.row, 7).setValue(mustChange ? 'yes' : 'no');
   u.sh.getRange(u.row, 10, 1, 3).setValues([[token, new Date(), 0]]);
   return { ok: true, message: 'Welcome, ' + (u.name || u.user), user: u.user, token: token, mustChange: mustChange,
-    name: u.name, email: u.email, phone: u.phone, region: u.region };
+    name: u.name, email: u.email, phone: u.phone, region: u.region, role: u.role };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -269,7 +269,7 @@ function findUserByEmail(email) {
         sh: sh, row: r + 1, user: String(v[0]).trim(), name: String(v[1] || '').trim(), email: String(v[2] || '').trim(),
         phone: String(v[3] || '').trim(), temp: String(v[4] || ''), active: String(v[5] || '').trim().toLowerCase(),
         mustChange: String(v[6] || '').trim().toLowerCase() === 'yes', hash: String(v[7] || ''), salt: String(v[8] || ''),
-        token: String(v[9] || ''), failed: Number(v[11]) || 0, region: String(v[12] || '').trim()
+        token: String(v[9] || ''), failed: Number(v[11]) || 0, region: String(v[12] || '').trim(), role: String(v[13] || '').trim().toLowerCase()
       };
     }
   }
@@ -321,7 +321,7 @@ function googleLogin(credential) {
   const token = u.token ? u.token : Utilities.getUuid();
   u.sh.getRange(u.row, 10, 1, 3).setValues([[token, new Date(), 0]]);
   return { ok: true, message: 'Welcome, ' + (u.name || u.user), user: u.user, token: token, mustChange: false,
-    name: u.name, email: u.email, phone: u.phone, region: u.region };
+    name: u.name, email: u.email, phone: u.phone, region: u.region, role: u.role };
 }
 
 function checkUser(user, token) {
@@ -330,7 +330,7 @@ function checkUser(user, token) {
     return { ok: false, signedOut: true, error: 'Please sign in again (your password was reset or your session ended).' };
   }
   if (!isActive(u)) return { ok: false, signedOut: true, error: 'This account is not active. Ask your manager.' };
-  return { ok: true, user: u.user, name: u.name || u.user, region: u.region, row: u.row, sh: u.sh, temp: u.temp, hash: u.hash, salt: u.salt };
+  return { ok: true, user: u.user, name: u.name || u.user, region: u.region, role: u.role, row: u.row, sh: u.sh, temp: u.temp, hash: u.hash, salt: u.salt };
 }
 
 function changePassword(who, current, next) {
@@ -438,7 +438,8 @@ function docRows() {
 function docKey(d) { return d.fileName + '|' + d.products.join(','); }
 
 /** Everything the app needs: the visible documents plus the certification marks per product. */
-function listDocs() {
+function listDocs(role) {
+  const noCerts = isNoCertRole(role);
   const all = docRows();
   const certs = {};    // product -> { certified: [...], tested: [...] }
   all.forEach(d => {
@@ -452,11 +453,11 @@ function listDocs() {
     });
   });
   Object.keys(certs).forEach(p => { certs[p].tested = certs[p].tested.filter(m => certs[p].certified.indexOf(m) < 0); });
-  const docs = all.filter(d => d.access === 'Share' || d.access === 'View only').map(d => ({
+  const docs = all.filter(d => (d.access === 'Share' || d.access === 'View only') && !(noCerts && isCertDoc(d))).map(d => ({
     id: docKey(d), products: d.products, type: d.type, title: d.title, marks: d.marks, issuer: d.issuer, date: d.date,
     language: d.language, share: d.access === 'Share', fileName: d.fileName
   }));
-  return { ok: true, message: docs.length + ' documents', docs: docs, certs: certs };
+  return { ok: true, message: docs.length + ' documents', docs: docs, certs: noCerts ? {} : certs };
 }
 
 function findDocFile(d) {
@@ -484,9 +485,13 @@ function isInside(file, folderId) {
 }
 
 /** Sends one document (base64) to the app, if its Access allows it. Google Docs/Sheets are sent as PDF. */
-function docFile(id) {
+// Role "sales" (Users tab, column N) never receives certificates, test reports or certification marks.
+function isNoCertRole(role) { return String(role || '').trim().toLowerCase() === 'sales'; }
+function isCertDoc(d) { return d.type === 'Certificate' || d.type === 'Test report'; }
+
+function docFile(id, role) {
   const d = docRows().filter(x => docKey(x) === String(id))[0];
-  if (!d || (d.access !== 'Share' && d.access !== 'View only')) return { ok: false, error: 'This document is not available' };
+  if (!d || (d.access !== 'Share' && d.access !== 'View only') || (isNoCertRole(role) && isCertDoc(d))) return { ok: false, error: 'This document is not available' };
   const f = findDocFile(d);
   if (!f) return { ok: false, error: 'File not found in Drive yet: ' + d.fileName };
   let blob = f.getBlob(), name = f.getName();
