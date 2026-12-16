@@ -1,6 +1,11 @@
 // Spanish for strings that only exist in the web version (browser permissions, downloads, PDF viewer...).
 // Kept apart from spanish.ts, which is generated from SpanishStrings.kt.
 export const SPANISH_EXTRA: Record<string, string> = {
+  'Updating to the latest version...': 'Actualizando a la última versión...',
+  'No connection': 'Sin conexión',
+  'A new version is ready': 'Hay una versión nueva',
+  'This screen needs an internet connection the first time you open it. Connect and try again.': 'Esta pantalla necesita conexión a internet la primera vez que la abres. Conéctate e inténtalo de nuevo.',
+  'Reload to get the latest version. Your saved leads and settings are safe.': 'Recarga para obtener la última versión. Tus leads y ajustes guardados están a salvo.',
   'Product not found': 'Producto no encontrado',
   'Copied to clipboard': 'Copiado al portapapeles',
   'Saved to your downloads': 'Guardado en tus descargas',

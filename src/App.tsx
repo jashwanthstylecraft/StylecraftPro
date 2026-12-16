@@ -1,4 +1,4 @@
-import { ReactNode, Suspense, lazy, useEffect, useRef, useState } from 'react'
+import { ReactNode, Suspense, useEffect, useRef, useState } from 'react'
 import { NavProvider, useNav } from './nav/NavProvider'
 import { Screen } from './nav/screens'
 import { AppPrefs, useSignedIn } from './data/prefs'
@@ -11,6 +11,7 @@ import { DocsRepository } from './data/docs'
 import { TeamSync } from './data/teamsync'
 import { LeadStore } from './data/leads'
 import { useLang, t } from './ui/i18n'
+import { lazyRetry } from './ui/lazyRetry'
 import { ReadableWidth, useIsWide } from './ui/adaptive'
 import { IntroOverlay } from './ui/Intro'
 import { ToastHost } from './ui/Common'
@@ -20,24 +21,24 @@ import { SignInRequired } from './screens/SignInRequired'
 import { Category } from './data/product'
 
 // Screens other than Home / Login load on demand, so the first download stays small.
-const CatalogScreen = lazy(() => import('./screens/CatalogScreen').then(m => ({ default: m.CatalogScreen })))
-const ProductDetailScreen = lazy(() => import('./screens/ProductDetailScreen').then(m => ({ default: m.ProductDetailScreen })))
-const CompareScreen = lazy(() => import('./screens/CompareScreen').then(m => ({ default: m.CompareScreen })))
-const ScannerScreen = lazy(() => import('./screens/ScannerScreen').then(m => ({ default: m.ScannerScreen })))
-const UnifiedDashboard = lazy(() => import('./screens/UnifiedDashboard').then(m => ({ default: m.UnifiedDashboard })))
-const FavoritesScreen = lazy(() => import('./screens/FavoritesScreen').then(m => ({ default: m.FavoritesScreen })))
-const ShowModeScreen = lazy(() => import('./screens/FavoritesScreen').then(m => ({ default: m.ShowModeScreen })))
-const SettingsScreen = lazy(() => import('./screens/SettingsScreen').then(m => ({ default: m.SettingsScreen })))
-const AccessoriesScreen = lazy(() => import('./screens/AccessoriesScreen').then(m => ({ default: m.AccessoriesScreen })))
-const AccessoryDetailScreen = lazy(() => import('./screens/AccessoriesScreen').then(m => ({ default: m.AccessoryDetailScreen })))
-const SearchScreen = lazy(() => import('./screens/SearchScreen').then(m => ({ default: m.SearchScreen })))
-const LeadsScreen = lazy(() => import('./screens/LeadsScreen').then(m => ({ default: m.LeadsScreen })))
-const LeadsTwoPane = lazy(() => import('./screens/LeadsScreen').then(m => ({ default: m.LeadsTwoPane })))
-const LeadFormScreen = lazy(() => import('./screens/LeadsScreen').then(m => ({ default: m.LeadFormScreen })))
-const FamiliesScreen = lazy(() => import('./screens/FamiliesScreen').then(m => ({ default: m.FamiliesScreen })))
-const FamilyScreen = lazy(() => import('./screens/FamiliesScreen').then(m => ({ default: m.FamilyScreen })))
-const ComboDetailScreen = lazy(() => import('./screens/FamiliesScreen').then(m => ({ default: m.ComboDetailScreen })))
-const BenchmarkScreen = lazy(() => import('./screens/BenchmarkScreen').then(m => ({ default: m.BenchmarkScreen })))
+const CatalogScreen = lazyRetry(() => import('./screens/CatalogScreen').then(m => ({ default: m.CatalogScreen })))
+const ProductDetailScreen = lazyRetry(() => import('./screens/ProductDetailScreen').then(m => ({ default: m.ProductDetailScreen })))
+const CompareScreen = lazyRetry(() => import('./screens/CompareScreen').then(m => ({ default: m.CompareScreen })))
+const ScannerScreen = lazyRetry(() => import('./screens/ScannerScreen').then(m => ({ default: m.ScannerScreen })))
+const UnifiedDashboard = lazyRetry(() => import('./screens/UnifiedDashboard').then(m => ({ default: m.UnifiedDashboard })))
+const FavoritesScreen = lazyRetry(() => import('./screens/FavoritesScreen').then(m => ({ default: m.FavoritesScreen })))
+const ShowModeScreen = lazyRetry(() => import('./screens/FavoritesScreen').then(m => ({ default: m.ShowModeScreen })))
+const SettingsScreen = lazyRetry(() => import('./screens/SettingsScreen').then(m => ({ default: m.SettingsScreen })))
+const AccessoriesScreen = lazyRetry(() => import('./screens/AccessoriesScreen').then(m => ({ default: m.AccessoriesScreen })))
+const AccessoryDetailScreen = lazyRetry(() => import('./screens/AccessoriesScreen').then(m => ({ default: m.AccessoryDetailScreen })))
+const SearchScreen = lazyRetry(() => import('./screens/SearchScreen').then(m => ({ default: m.SearchScreen })))
+const LeadsScreen = lazyRetry(() => import('./screens/LeadsScreen').then(m => ({ default: m.LeadsScreen })))
+const LeadsTwoPane = lazyRetry(() => import('./screens/LeadsScreen').then(m => ({ default: m.LeadsTwoPane })))
+const LeadFormScreen = lazyRetry(() => import('./screens/LeadsScreen').then(m => ({ default: m.LeadFormScreen })))
+const FamiliesScreen = lazyRetry(() => import('./screens/FamiliesScreen').then(m => ({ default: m.FamiliesScreen })))
+const FamilyScreen = lazyRetry(() => import('./screens/FamiliesScreen').then(m => ({ default: m.FamilyScreen })))
+const ComboDetailScreen = lazyRetry(() => import('./screens/FamiliesScreen').then(m => ({ default: m.ComboDetailScreen })))
+const BenchmarkScreen = lazyRetry(() => import('./screens/BenchmarkScreen').then(m => ({ default: m.BenchmarkScreen })))
 
 
 /** Shown (and immediately goes back) when the screen's product / accessory no longer exists. */

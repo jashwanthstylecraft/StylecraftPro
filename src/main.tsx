@@ -3,7 +3,11 @@ import { createRoot } from 'react-dom/client'
 import App from './App'
 import { ErrorBoundary } from './ui/ErrorBoundary'
 import { t } from './ui/i18n'
+import { reloadForNewVersion } from './ui/lazyRetry'
 import './styles.css'
+
+// Vite fires this when a screen file (or its CSS) cannot be loaded: an old version asking for a file a newer deploy removed.
+window.addEventListener('vite:preloadError', () => { reloadForNewVersion() })
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
