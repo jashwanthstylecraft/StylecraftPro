@@ -3,12 +3,12 @@ import { accessOf, isRepOnlyScreen, shellView } from '../src/data/access'
 
 describe('access rules', () => {
   it('a real session is a rep, even with a stale guest flag', () => {
-    expect(accessOf(true, true)).toEqual({ isRep: true, isGuest: false, canSeeCerts: true })
-    expect(accessOf(true, false)).toEqual({ isRep: true, isGuest: false, canSeeCerts: true })
+    expect(accessOf(true, true)).toEqual({ isRep: true, isGuest: false, canSeeCerts: true, canUseSpeed: true })
+    expect(accessOf(true, false)).toEqual({ isRep: true, isGuest: false, canSeeCerts: true, canUseSpeed: true })
   })
   it('guest only counts when nobody is signed in', () => {
-    expect(accessOf(false, true)).toEqual({ isRep: false, isGuest: true, canSeeCerts: false })
-    expect(accessOf(false, false)).toEqual({ isRep: false, isGuest: false, canSeeCerts: false })
+    expect(accessOf(false, true)).toEqual({ isRep: false, isGuest: true, canSeeCerts: false, canUseSpeed: true })
+    expect(accessOf(false, false)).toEqual({ isRep: false, isGuest: false, canSeeCerts: false, canUseSpeed: true })
   })
   it('shell: signed in or guest shows the app, neither shows login', () => {
     expect(shellView(false, false, false)).toBe('login')
