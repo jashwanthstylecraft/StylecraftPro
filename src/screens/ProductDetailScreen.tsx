@@ -294,7 +294,7 @@ function SpeedReadings({ product }: { product: Product }) {
 // ------------------------------------------------------------------ actions: motor animation, buttons, sources
 
 function Actions({ product, onCompare, onMeasure, onAddLead }: ProductDetailScreenProps) {
-  const { isRep } = useAccess()
+  const { isRep, canUseSpeed } = useAccess()
   // Motor animation for Stylecraft / Gamma+ (IN2 vector motor, or the Rebel 2.0 animation for DC motors).
   // The numbers shown come from this product's own specs.
   const motorUrl = useMemo(() => motorImageUrl(product), [product])
@@ -323,7 +323,7 @@ function Actions({ product, onCompare, onMeasure, onAddLead }: ProductDetailScre
         <button className="btn btn-red grow" style={{ height: 54, borderRadius: 12 }} onClick={onCompare}>
           <DIcon name="compareArrows" color="#fff" />{t('COMPARE')}
         </button>
-        {hasMotor(product.category) && (
+        {canUseSpeed && hasMotor(product.category) && (
           <button className="btn btn-cyan grow" style={{ height: 54, borderRadius: 12 }} onClick={onMeasure}>
             <DIcon name="speed" color="#000" />{t('MEASURE')}
           </button>

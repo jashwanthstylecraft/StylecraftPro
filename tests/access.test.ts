@@ -36,6 +36,12 @@ describe('guest pref', () => {
     expect(AppPrefs.isSignedIn).toBe(false)
   })
 
+  it('role "sales" has no speed analyzer; other reps do', () => {
+    expect(accessOf(true, false, 'sales').canUseSpeed).toBe(false)
+    expect(accessOf(true, false, '').canUseSpeed).toBe(true)
+    expect(accessOf(true, false, 'admin').canUseSpeed).toBe(true)
+  })
+
   it('role "sales" cannot see certifications; other reps can; guests never can', () => {
     expect(accessOf(true, false, 'sales').canSeeCerts).toBe(false)
     expect(accessOf(true, false, ' Sales ').canSeeCerts).toBe(false)

@@ -49,7 +49,7 @@ const ACCENT: Record<Category, string> = {
 export function HomeScreen(p: HomeScreenProps) {
   useLang()
   const leadCount = useLeads().length
-  const { isRep } = useAccess()
+  const { isRep, canUseSpeed } = useAccess()
   const products = useProducts()
   const accessories = useAccessories()
   const wide = useIsWide()
@@ -116,9 +116,11 @@ export function HomeScreen(p: HomeScreenProps) {
       <HomeActionCard title={t('PRODUCT SCANNER')} subtitle={t("Barcode, label or just the product's look")}
         icon={<Icon name="camera" size={26} color={Brand.Red} />} color={Brand.Red} index={7} onClick={p.onOpenScanner} />
       <div style={{ height: 12 }} />
-      <HomeActionCard title={t('SPEED ANALYZER')} subtitle={t('Measure RPM with the microphone')}
-        icon={<PathIcon d={PATH_SPEED} color={Brand.Cyan} />} color={Brand.Cyan} index={8} onClick={p.onOpenSpeedTool} />
-      <div style={{ height: 12 }} />
+      {canUseSpeed && <>
+        <HomeActionCard title={t('SPEED ANALYZER')} subtitle={t('Measure RPM with the microphone')}
+          icon={<PathIcon d={PATH_SPEED} color={Brand.Cyan} />} color={Brand.Cyan} index={8} onClick={p.onOpenSpeedTool} />
+        <div style={{ height: 12 }} />
+      </>}
       {isRep && <>
         <HomeActionCard title={t('LEADS')} subtitle={t('Save barbers & shops after a demo') + (leadCount > 0 ? ` · ${leadCount}` : '')}
           icon={<PathIcon d={PATH_PERSON_ADD} color="#69F0AE" />} color="#69F0AE" index={9} onClick={p.onOpenLeads} />

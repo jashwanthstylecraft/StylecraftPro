@@ -3,7 +3,7 @@ import { NavProvider, useNav } from './nav/NavProvider'
 import { Screen } from './nav/screens'
 import { AppPrefs, useSignedIn } from './data/prefs'
 import { useStore } from './data/store'
-import { isRepOnlyScreen, shellView, useAccess } from './data/access'
+import { isRepOnlyScreen, isSpeedScreen, shellView, useAccess } from './data/access'
 import { ProductRepository } from './data/repository'
 import { AccessoryRepository } from './data/accessory'
 import { ComboRepository } from './data/combo'
@@ -71,13 +71,14 @@ function ScreenHost({ screenKey, dir, children }: { screenKey: string; dir: 1 | 
 function Screens() {
   const nav = useNav()
   const wide = useIsWide()
-  const { isRep } = useAccess()
+  const { isRep, canUseSpeed } = useAccess()
   const { current, push, pop, replaceTop } = nav
   const back = pop
 
   const render = (s: Screen): ReactNode => {
     // Rep-only screens (leads): a guest who deep-links to one gets a friendly sign-in prompt
     if (!isRep && isRepOnlyScreen(s.kind)) return <SignInRequired onBack={back} />
+    if (!canUseSpeed && isSpeedScreen(s.kind)) return <Missing onBack={back} />
     switch (s.kind) {
       case 'Home':
         return <HomeScreen
