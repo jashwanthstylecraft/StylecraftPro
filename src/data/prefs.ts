@@ -52,8 +52,8 @@ export const AppPrefs = {
   /** Role from the Users tab (column N). "sales" = no certifications. Empty = full rep access. */
   role: new Store<string>(str('role')),
   favorites: new Store<string[]>(loadFavorites()),
-  /** True when the user chose "Continue as guest" (no sign-in; the team sheet is never contacted). */
-  guest: new Store<boolean>(bool('guest')),
+  /** Guest mode is retired: always false (a stored guest flag from an older version is ignored and erased on start). */
+  guest: new Store<boolean>(false),
 
   setRegion(value: string | null | undefined) {
     const v = value?.trim() ?? ''
@@ -74,7 +74,6 @@ export const AppPrefs = {
     const e = email?.trim(); if (e) { AppPrefs.repEmail.set(e); save('rep_email', e) }
     const p = phone?.trim(); if (p) { AppPrefs.repPhone.set(p); save('rep_phone', p) }
   },
-  enterGuest() { AppPrefs.guest.set(true); save('guest', 'true') },
   clearGuest() { AppPrefs.guest.set(false); ls.remove(P + 'guest') },
   setPasswordChanged() { AppPrefs.mustChangePassword.set(false); save('session_must_change', 'false') },
   clearSession() {
@@ -127,6 +126,9 @@ export const AppPrefs = {
     return `https://docs.google.com/spreadsheets/d/${id}/gviz/tq?tqx=out:csv&gid=${gid}`
   },
 }
+
+// Guest mode was removed: forget a guest flag saved by an older version.
+ls.remove(P + 'guest')
 
 /** Hook for any pref store: `const lang = usePref('language')`. */
 type PrefKey = 'language' | 'catalogUrl' | 'accessoriesUrl' | 'teamScriptUrl' | 'teamKey' | 'repName' | 'repEmail' | 'repPhone' |

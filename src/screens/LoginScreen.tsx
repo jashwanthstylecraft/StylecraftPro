@@ -139,11 +139,6 @@ export function LoginScreen() {
       <div style={{ color: 'var(--muted)', fontSize: 12, textAlign: 'center', paddingTop: 14 }}>
         {t('The first sign-in needs internet. After that the app works offline too.')}
       </div>
-      <div className="auth-divider"><span>{t('OR')}</span></div>
-      <button type="button" className="btn btn-outline btn-block" disabled={busy} onClick={() => AppPrefs.enterGuest()}>{t('CONTINUE AS GUEST')}</button>
-      <div style={{ color: 'var(--muted)', fontSize: 12, textAlign: 'center', paddingTop: 10 }}>
-        {t('Guests can browse the catalog, compare, scan products and measure speed. Leads, documents and Rep Prep need a rep sign-in.')}
-      </div>
     </AuthFrame>
   )
 }

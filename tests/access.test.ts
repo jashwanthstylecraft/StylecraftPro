@@ -25,10 +25,9 @@ describe('access rules', () => {
 
 import { AppPrefs } from '../src/data/prefs'
 describe('guest pref', () => {
-  it('enterGuest sets it, signing in clears it, signing out does not bring it back', () => {
+  it('guest mode is retired: the flag is always off, signing in and out leave it off', () => {
     AppPrefs.clearSession(); AppPrefs.clearGuest()
-    AppPrefs.enterGuest()
-    expect(AppPrefs.guest.get()).toBe(true)
+    expect(AppPrefs.guest.get()).toBe(false)
     AppPrefs.setSession('rep@x.com', 'tok', false)
     expect(AppPrefs.guest.get()).toBe(false)
     expect(AppPrefs.isSignedIn).toBe(true)
